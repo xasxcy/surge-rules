@@ -1,0 +1,11 @@
+{
+  "dler": 193,
+  "dler_services": {
+    "claude": 5,
+    "gemini": 4,
+    "openai": 7
+  },
+  "extra": 69,
+  "sukka": 60,
+  "sukka_rules_not_exactly_in_existing_ai": 21
+}
