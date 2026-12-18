@@ -1,3 +1,4 @@
+# Sources: SukkaW/Surge (AGPL-3.0) and nexitallyy/ProxyRules; see README
 DOMAIN-SUFFIX,clau.de
 DOMAIN-SUFFIX,claude.ai
 DOMAIN-SUFFIX,claude.com

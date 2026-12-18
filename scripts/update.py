@@ -11,6 +11,7 @@ SOURCES = {
     'dler': ('https://raw.githubusercontent.com/dler-io/Rules/main/Surge/Surge%203/Provider/AI%20Suite.list', 100),
     'extra': ('https://raw.githubusercontent.com/nexitallyy/ProxyRules/main/Extra_AI.list', 30),
     'sukka': ('https://ruleset.skk.moe/List/non_ip/ai.conf', 30),
+    'sukka_ip': ('https://ruleset.skk.moe/List/ip/ai.conf', 100),
 }
 TYPES = {'DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'URL-REGEX', 'PROCESS-NAME', 'IP-CIDR', 'IP-CIDR6', 'IP-ASN', 'USER-AGENT'}
 # Only known service-owned names; shared auth/CDN hosts and IPs stay in original lists.
@@ -62,8 +63,9 @@ def main():
             raise ValueError(f'dler: empty {name} service subset')
         output[f'rules/dler-{name}.list'] = '\n'.join(selected) + ('\n' if selected else '')
         candidate = list(dict.fromkeys(r for src in ('sukka', 'extra') for r in parsed[src] if service(r) == name))
-        output[f'candidates/{name}.list'] = '\n'.join(candidate) + ('\n' if candidate else '')
-    output['candidates/sukka-ai.list'] = '\n'.join(parsed['sukka']) + '\n'
+        output[f'candidates/{name}.list'] = '# Sources: SukkaW/Surge (AGPL-3.0) and nexitallyy/ProxyRules; see README\n' + '\n'.join(candidate) + ('\n' if candidate else '')
+    output['candidates/sukka-ai.list'] = '# Source: https://github.com/SukkaW/Surge (AGPL-3.0)\n' + '\n'.join(parsed['sukka']) + '\n'
+    output['candidates/sukka-ai-ip.list'] = '# Source: https://github.com/SukkaW/Surge (AGPL-3.0)\n' + '\n'.join(parsed['sukka_ip']) + '\n'
     report = {n: len(p) for n, p in parsed.items()}
     report['dler_services'] = {n: sum(service(r) == n for r in parsed['dler']) for n in OWNED}
     report['sukka_rules_not_exactly_in_existing_ai'] = len(set(parsed['sukka']) - set(parsed['dler']) - set(parsed['extra']))
