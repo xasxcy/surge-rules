@@ -17,6 +17,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: python scripts/update.py
+      - name: Verify generated service coverage
+        run: python scripts/verify.py
       - name: Publish validated updates
         run: |
           git config user.name 'github-actions[bot]'

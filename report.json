@@ -7,8 +7,36 @@
     "openai": 7
   },
   "extra": 69,
+  "merged_services": {
+    "claude": {
+      "metacubex_deferred": 11,
+      "rules": 16
+    },
+    "gemini": {
+      "metacubex_deferred": 4,
+      "rules": 74
+    },
+    "meta-ai": {
+      "metacubex_deferred": 0,
+      "rules": 17
+    },
+    "openai": {
+      "metacubex_deferred": 3,
+      "rules": 29
+    }
+  },
+  "metacubex-claude": 21,
+  "metacubex-gemini": 58,
+  "metacubex-meta-ai": 8,
+  "metacubex-openai": 29,
   "openai_official_voice_prefixes": 859,
   "sukka": 60,
   "sukka_ip": 854,
-  "sukka_rules_not_exactly_in_existing_ai": 21
+  "sukka_rules_not_exactly_in_existing_ai": 21,
+  "unsupported_metacubex_domain_regex": {
+    "metacubex-claude": 0,
+    "metacubex-gemini": 0,
+    "metacubex-meta-ai": 0,
+    "metacubex-openai": 1
+  }
 }
