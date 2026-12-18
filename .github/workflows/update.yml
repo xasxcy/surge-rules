@@ -26,5 +26,6 @@ jobs:
           git add rules report.json
           if ! git diff --cached --quiet; then
             git commit -m 'Update upstream AI rules'
-            git push
+            # Fail closed if main advanced during the run so unverified rebased outputs are never pushed.
+            git push origin HEAD:main
           fi

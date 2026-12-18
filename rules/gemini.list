@@ -12,7 +12,6 @@ DOMAIN-SUFFIX,apis.google.com
 DOMAIN-KEYWORD,colab
 DOMAIN-KEYWORD,developerprofiles
 DOMAIN-KEYWORD,generativelanguage
-DOMAIN,generativelanguage.googleapis.com
 DOMAIN-SUFFIX,g.ai
 DOMAIN,aicode.googleapis.com
 DOMAIN,alkalicore-pa.clients.google.com
@@ -28,8 +27,12 @@ DOMAIN,appsgenaiserver-pa.googleapis.com
 DOMAIN,cloudaicompanion.googleapis.com
 DOMAIN,cloudcode-pa.googleapis.com
 DOMAIN,daily-cloudcode-pa.googleapis.com
+DOMAIN,daily-cloudcode-pa.sandbox.googleapis.com
 DOMAIN,notebooklm-pa.googleapis.com
 DOMAIN,notebooklm.googleapis.com
+DOMAIN,notebooklm.cloud.google.com
+DOMAIN,jules.googleapis.com
+DOMAIN,opal.withgoogle.com
 DOMAIN,aicode.clients.google.com
 DOMAIN,aicode.clients6.google.com
 DOMAIN,antigravity-pa.googleapis.com
@@ -66,10 +69,3 @@ DOMAIN,businessaicode.eu.rep.googleapis.com
 DOMAIN,businessaicode.mtls.googleapis.com
 DOMAIN,antigravity-cli-auto-updater-974169037036.us-central1.run.app
 DOMAIN,antigravity-hub-auto-updater-974169037036.us-central1.run.app
-DOMAIN,aida.googleapis.com
-DOMAIN,apis.google.com
-DOMAIN,jules.google.com
-DOMAIN,antigravity.google
-DOMAIN,antigravity-unleash.goog
-DOMAIN,aisandbox-pa.googleapis.com
-DOMAIN,robinfrontend-pa.googleapis.com

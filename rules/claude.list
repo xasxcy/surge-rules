@@ -13,5 +13,3 @@ DOMAIN-SUFFIX,claude.site
 DOMAIN,anthropic.com.cdn.cloudflare.net
 DOMAIN,anthropic.auth0.com
 DOMAIN,anthropic-com.ghost.io
-DOMAIN,claude.site
-DOMAIN,bridge.claudeusercontent.com

@@ -1,5 +1,5 @@
 {
-  "confirmed_voice_ip_rules": 847,
+  "confirmed_voice_ip_rules": 853,
   "dler": 193,
   "dler_services": {
     "claude": 5,
@@ -7,28 +7,30 @@
     "openai": 7
   },
   "extra": 69,
+  "extra_no_process": 60,
   "merged_services": {
     "claude": {
       "metacubex_deferred": 11,
-      "rules": 16
+      "rules": 14
     },
     "gemini": {
       "metacubex_deferred": 4,
-      "rules": 74
+      "rules": 70
     },
     "meta-ai": {
       "metacubex_deferred": 0,
-      "rules": 17
+      "rules": 15
     },
     "openai": {
       "metacubex_deferred": 3,
-      "rules": 29
+      "rules": 27
     }
   },
   "metacubex-claude": 21,
   "metacubex-gemini": 58,
   "metacubex-meta-ai": 8,
   "metacubex-openai": 29,
+  "openai_official_voice_collapsed": 853,
   "openai_official_voice_prefixes": 859,
   "sukka": 60,
   "sukka_ip": 854,
