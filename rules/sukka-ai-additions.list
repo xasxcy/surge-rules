@@ -1,0 +1,5 @@
+# Reviewed AI service additions from Sukka's non-IP AI list (AGPL-3.0).
+# Broad or shared provider dependencies are intentionally excluded.
+DOMAIN-SUFFIX,poe.com
+DOMAIN-SUFFIX,opencode.ai
+DOMAIN-SUFFIX,chatgpt.site

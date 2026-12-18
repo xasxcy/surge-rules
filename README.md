@@ -17,3 +17,9 @@ Automatically refreshed Surge AI rule mirrors and conservative service subsets f
 GitHub Actions runs daily at 20:23 UTC and can be run manually. Each update fetches all upstreams, rejects unsupported rule types and suspiciously short files, and writes outputs only after validation succeeds. If a source fails, the workflow fails and leaves the last committed rules intact. To run locally: `python3 scripts/update.py`.
 
 Upstream lists and their licenses remain the responsibility of their respective authors. Rule hosts without explicit licenses require rights review before redistribution.
+
+## Curated rules in use
+
+- `rules/meta-ai.list` contains the Mac owner's previously inline Meta/Muse domains.
+- `rules/sukka-ai-additions.list` and `rules/sukka-gemini-additions.list` contain individually reviewed Sukka domain additions; these are curated and do not automatically expand. See [the per-rule audit](docs/sukka-ai-audit.md).
+- `rules/openai-voice-ip.list` is regenerated as the exact intersection of Sukka's AI IP CIDRs and [OpenAI's voice IP feed](https://openai.com/chatgpt-voice.json). Non-IP/ASN rules are excluded, and an absent, malformed, or implausibly small feed fails the update. Addresses are shared infrastructure and this IP-only routing can affect other traffic to the same IP.

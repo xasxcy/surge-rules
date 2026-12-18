@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fetch upstream AI lists; publish exact mirrors and conservative service subsets."""
 import json
+import ipaddress
 import re
 import sys
 import urllib.request
@@ -53,7 +54,31 @@ def main():
         parsed[name] = rules(texts[name])
         if len(parsed[name]) < minimum:
             raise ValueError(f'{name}: too few rules ({len(parsed[name])})')
+    # Only publish voice IPs present in both Sukka and OpenAI's current feed.
+    req = urllib.request.Request('https://openai.com/chatgpt-voice.json', headers={'User-Agent': 'surge-rules-updater/1.0'})
+    with urllib.request.urlopen(req, timeout=45) as response:
+        official = json.load(response)
+    networks = set()
+    for item in official['prefixes']:
+        for key in ('ipv4Prefix', 'ipv6Prefix'):
+            if key in item:
+                networks.add(ipaddress.ip_network(item[key], strict=True))
+    if len(networks) < 100:
+        raise ValueError('OpenAI voice feed unexpectedly short')
+    voice = []
+    for line in parsed['sukka_ip']:
+        fields = line.split(',')
+        if fields[0] == 'IP-ASN':
+            continue  # ASN ownership is broader than OpenAI's explicit voice addresses.
+        if fields[0] not in ('IP-CIDR', 'IP-CIDR6') or fields[2:] != ['no-resolve']:
+            raise ValueError('Unexpected Sukka AI IP rule: ' + line)
+        if ipaddress.ip_network(fields[1], strict=True) in networks:
+            voice.append(line)
+    voice = list(dict.fromkeys(voice))
+    if len(voice) < 100:
+        raise ValueError('Sukka / OpenAI voice IP intersection unexpectedly short')
     output = {}
+    output['rules/openai-voice-ip.list'] = '# Sukka AI IP rules confirmed by OpenAI official voice feed; AGPL-3.0; see README.\n' + '\n'.join(voice) + '\n'
     # Exact ordered rule lines preserve the original source's semantics and options.
     for name in ('dler', 'extra'):
         output[f'rules/{name}.list'] = '\n'.join(parsed[name]) + '\n'
@@ -85,6 +110,8 @@ def main():
     output['candidates/sukka-ai.list'] = '# Source: https://github.com/SukkaW/Surge (AGPL-3.0)\n' + '\n'.join(parsed['sukka']) + '\n'
     output['candidates/sukka-ai-ip.list'] = '# Source: https://github.com/SukkaW/Surge (AGPL-3.0)\n' + '\n'.join(parsed['sukka_ip']) + '\n'
     report = {n: len(p) for n, p in parsed.items()}
+    report['openai_official_voice_prefixes'] = len(networks)
+    report['confirmed_voice_ip_rules'] = len(voice)
     report['dler_services'] = {n: sum(service(r) == n for r in parsed['dler']) for n in OWNED}
     report['sukka_rules_not_exactly_in_existing_ai'] = len(set(parsed['sukka']) - set(parsed['dler']) - set(parsed['extra']))
     output['report.json'] = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
