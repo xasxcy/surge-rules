@@ -1,8 +1,0 @@
-# Sources: SukkaW/Surge (AGPL-3.0) and nexitallyy/ProxyRules; see README
-DOMAIN-SUFFIX,gemini.google.com
-DOMAIN-SUFFIX,aistudio.google.com
-DOMAIN-SUFFIX,makersuite.google.com
-DOMAIN,antigravity-unleash.goog
-DOMAIN-SUFFIX,generativelanguage.googleapis.com
-DOMAIN,generativelanguage.googleapis.com
-DOMAIN,makersuite.google.com

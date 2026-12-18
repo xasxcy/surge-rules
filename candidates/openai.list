@@ -1,7 +1,0 @@
-# Sources: SukkaW/Surge (AGPL-3.0) and nexitallyy/ProxyRules; see README
-DOMAIN-SUFFIX,chat.com
-DOMAIN-SUFFIX,sora.com
-DOMAIN-SUFFIX,chatgpt.com
-DOMAIN-SUFFIX,oaistatic.com
-DOMAIN-SUFFIX,oaiusercontent.com
-DOMAIN-SUFFIX,openai.com

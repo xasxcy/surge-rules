@@ -87,28 +87,6 @@ def main():
         if not selected:
             raise ValueError(f'dler: empty {name} service subset')
         output[f'rules/dler-{name}.list'] = '\n'.join(selected) + ('\n' if selected else '')
-        candidate = list(dict.fromkeys(r for src in ('sukka', 'extra') for r in parsed[src] if service(r) == name))
-        output[f'candidates/{name}.list'] = '# Sources: SukkaW/Surge (AGPL-3.0) and nexitallyy/ProxyRules; see README\n' + '\n'.join(candidate) + ('\n' if candidate else '')
-    # Dler labels sections by service; these unreviewed groups retain shared dependencies
-    # and IPs. They are candidates only, not used to change profile policies.
-    section = None
-    groups = {}
-    for line in texts['dler'].splitlines():
-        if line.startswith('# > '):
-            title = line[4:].strip()
-            slug = re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')
-            if not slug or slug in groups:
-                raise ValueError(f'dler: duplicate or invalid section {title}')
-            groups[slug] = []
-            section = slug
-        elif line.strip() and not line.lstrip().startswith(('#', ';', '//')):
-            if section is None:
-                raise ValueError('dler: rule without section')
-            groups[section].extend(rules(line))
-    for slug, entries in groups.items():
-        output[f'candidates/dler-sections/{slug}.list'] = '# Unreviewed Dler section; may include shared domains or IPs.\n' + '\n'.join(entries) + '\n'
-    output['candidates/sukka-ai.list'] = '# Source: https://github.com/SukkaW/Surge (AGPL-3.0)\n' + '\n'.join(parsed['sukka']) + '\n'
-    output['candidates/sukka-ai-ip.list'] = '# Source: https://github.com/SukkaW/Surge (AGPL-3.0)\n' + '\n'.join(parsed['sukka_ip']) + '\n'
     report = {n: len(p) for n, p in parsed.items()}
     report['openai_official_voice_prefixes'] = len(networks)
     report['confirmed_voice_ip_rules'] = len(voice)
@@ -120,10 +98,6 @@ def main():
         path = ROOT / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding='utf-8')
-    section_dir = ROOT / 'candidates/dler-sections'
-    for old in section_dir.glob('*.list'):
-        if str(old.relative_to(ROOT)) not in output:
-            old.unlink()
     print(json.dumps(report, ensure_ascii=False))
 
 if __name__ == '__main__':
