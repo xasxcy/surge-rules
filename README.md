@@ -10,7 +10,7 @@ Automatically refreshed Surge AI rule mirrors and conservative service subsets f
 
 `rules/dler.list` and `rules/extra.list` preserve upstream rule lines and order, including IP and process rules. `rules/dler-*.list` are subsets of Dler's list based on a conservative service-owned domain allowlist. The subsets do not identify shared dependencies or all domains belonging to a service; unmatched entries remain in the complete mirror. They are intended for use immediately before the full Dler list with the same policy and matching options. Never infer ownership from an upstream section comment alone.
 
-`candidates/` are for review and are not referenced by the Mac profile. Adding these may change routing. `report.json` counts exact textual differences, not behavioral differences. The profile retains its existing higher-priority Claude and Gemini rules.
+`candidates/dler-sections/` contains automatically generated sections based on Dler headings; shared sign-in, infrastructure and IP sections are not necessarily service-exclusive. `candidates/` are for review and are not referenced by the Mac profile. Adding these may change routing. `report.json` counts exact textual differences, not behavioral differences. The profile retains its existing higher-priority Claude and Gemini rules.
 
 ## Updating
 
