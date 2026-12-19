@@ -8,10 +8,11 @@
   },
   "extra": 69,
   "extra_no_process": 60,
+  "httpdns_curated_rules": 22,
   "merged_services": {
     "claude": {
-      "metacubex_deferred": 11,
-      "rules": 14
+      "metacubex_deferred": 5,
+      "rules": 20
     },
     "gemini": {
       "metacubex_deferred": 4,

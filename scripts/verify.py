@@ -64,7 +64,17 @@ if __name__ == '__main__':
     assert not missing_sukka, f'sukka-gemini-additions: uncovered rules: {missing_sukka}'
 
     for group, hosts in {
-        'claude': ('bridge.claudeusercontent.com', 'widget.claudemcpcontent.com', 'servd-anthropic-website.b-cdn.net'),
+        'claude': (
+            'bridge.claudeusercontent.com',
+            'widget.claudemcpcontent.com',
+            'servd-anthropic-website.b-cdn.net',
+            'o1158394.ingest.us.sentry.io',
+            'claude.dev',
+            'claude.new',
+            'claudestudio.com',
+            'claudeacademy.com',
+            'anthropic.team',
+        ),
         'gemini': (
             'aicode.googleapis.com',
             'businessaicode.googleapis.com',
@@ -140,6 +150,13 @@ if __name__ == '__main__':
 
     assert load('rules/claude-ip.list') == ['IP-ASN,399358,no-resolve']
 
+    httpdns_curated = load('curated/httpdns.list')
+    httpdns_rules = load('rules/httpdns.list')
+    assert len(httpdns_rules) >= 20, f'httpdns.list: unexpectedly short ({len(httpdns_rules)})'
+    assert httpdns_rules == httpdns_curated, 'rules/httpdns.list: mismatch with curated/httpdns.list'
+    assert all(r.startswith('DOMAIN,') and len(r.split(',')) == 2 for r in httpdns_rules), 'rules/httpdns.list: must contain exact DOMAIN rules only'
+    assert 'DOMAIN,httpdns.n.netease.com' not in httpdns_rules, 'rules/httpdns.list: must not override NetEase Direct exception'
+
     voice_ips = load('rules/openai-voice-ip.list')
     assert len(voice_ips) >= 100, f'openai-voice-ip.list: unexpectedly short ({len(voice_ips)})'
     assert len(voice_ips) == len(set(voice_ips)), 'openai-voice-ip.list: duplicate rules'
@@ -156,5 +173,9 @@ if __name__ == '__main__':
     assert report['extra_no_process'] == len(extra_no_proc), (
         report['extra_no_process'],
         len(extra_no_proc),
+    )
+    assert report['httpdns_curated_rules'] == len(httpdns_rules), (
+        report['httpdns_curated_rules'],
+        len(httpdns_rules),
     )
     print('Generated service rule checks passed.')

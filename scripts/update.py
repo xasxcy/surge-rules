@@ -210,7 +210,12 @@ def merged_rules(parsed):
         '# Anthropic ASN, verified against ARIN AS399358; no unsolicited DNS resolution.\n'
         'IP-ASN,399358,no-resolve\n'
     )
-    return output, statistics
+    httpdns_rules = compress_domain_rules(rules((ROOT / 'curated' / 'httpdns.list').read_text()))
+    output['rules/httpdns.list'] = (
+        '# Generated from reviewed exact HTTPDNS domains in curated/httpdns.list.\n'
+        + '\n'.join(httpdns_rules) + '\n'
+    )
+    return output, statistics, len(httpdns_rules)
 
 def service(line):
     typ, _, value = line.partition(',')
@@ -242,7 +247,7 @@ def main():
     voice, collapsed_count = filter_confirmed_voice_ips(parsed['sukka_ip'], networks)
     if len(voice) < 100:
         raise ValueError('Sukka / OpenAI voice IP intersection unexpectedly short')
-    output, service_statistics = merged_rules(parsed)
+    output, service_statistics, httpdns_count = merged_rules(parsed)
     output['rules/openai-voice-ip.list'] = '# Sukka AI IP rules confirmed by OpenAI official voice feed; AGPL-3.0; see README.\n' + '\n'.join(voice) + '\n'
     # Exact ordered rule lines preserve the original source's semantics and options.
     for name in ('dler', 'extra'):
@@ -262,6 +267,7 @@ def main():
         output[f'rules/dler-{name}.list'] = '\n'.join(selected) + ('\n' if selected else '')
     report = {n: len(p) for n, p in parsed.items()}
     report['extra_no_process'] = len(extra_no_process)
+    report['httpdns_curated_rules'] = httpdns_count
     report['openai_official_voice_prefixes'] = len(networks)
     report['openai_official_voice_collapsed'] = collapsed_count
     report['confirmed_voice_ip_rules'] = len(voice)
