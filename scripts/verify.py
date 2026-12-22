@@ -2,6 +2,8 @@
 """Check generated service coverage and guard against unsafe scope expansion."""
 import ipaddress
 import json
+import shutil
+import subprocess
 from update import (
     ROOT,
     rules,
@@ -214,9 +216,118 @@ if __name__ == '__main__':
         assert any('people\\/my$' in l for l in active_lines), f'{keep_mod_name}: missing Keep people/my adblock'
         assert any('twins\\/v4\\/feed\\/course' in l for l in active_lines), f'{keep_mod_name}: missing Keep feed adblock'
 
+    # Universal checks across all generated Surge modules
+    all_modules = sorted((ROOT / 'modules').glob('*.sgmodule'))
+    assert len(all_modules) >= 7, f'expected >= 7 modules, found {len(all_modules)}'
+    for mod_path in all_modules:
+        mod_text = mod_path.read_text(encoding='utf-8')
+        assert mod_text.startswith('#!name='), f'{mod_path.name}: must start with #!name='
+        in_script = False
+        script_names = []
+        for raw_ln in mod_text.splitlines():
+            ln = raw_ln.strip()
+            if not ln or ln.startswith('#'):
+                continue
+            if ln.startswith('[') and ln.endswith(']'):
+                in_script = ln.lower() == '[script]'
+                continue
+            assert 'reject-tinygif' not in ln, f'{mod_path.name}: invalid reject-tinygif action'
+            if ln.startswith('http-response-jq '):
+                assert '= "[]"' not in ln and '= "{}"' not in ln, f'{mod_path.name}: buggy stringified jq literal: {ln}'
+            if in_script and '=' in ln:
+                script_names.append(ln.split('=', 1)[0].strip())
+        assert len(script_names) == len(set(script_names)), f'{mod_path.name}: duplicate [Script] names detected'
+
+    # Verify standalone StartUpAds module
+    startup_mod = (ROOT / 'modules/ddgksf-startup-ads.sgmodule').read_text(encoding='utf-8')
+    startup_active = [l.strip() for l in startup_mod.splitlines() if l.strip() and not l.strip().startswith('#')]
+    assert len(startup_active) >= 350, f'ddgksf-startup-ads: unexpectedly short ({len(startup_active)})'
+
+    # Verify NetEase Cloud Music module (tab-preserving + binary-body-mode=1)
+    netease_mod = (ROOT / 'modules/netease-adblock-keep-tabs.sgmodule').read_text(encoding='utf-8')
+    netease_active = [l.strip() for l in netease_mod.splitlines() if l.strip() and not l.strip().startswith('#')]
+    assert not any('framework\\/tab' in l or 'framework/tab' in l for l in netease_active), (
+        'netease module: bottom tab purge survived'
+    )
+    netease_scripts = [l for l in netease_active if 'netease.adblock.js' in l]
+    assert len(netease_scripts) >= 20, f'netease module: expected >= 20 scripts, got {len(netease_scripts)}'
+    assert all('binary-body-mode=1' in l for l in netease_scripts), (
+        'netease module: every EAPI script must set binary-body-mode=1'
+    )
+
+    # Verify Amap module
+    amap_mod = (ROOT / 'modules/amap-adblock-keep-tabs.sgmodule').read_text(encoding='utf-8')
+    assert 'DOMAIN-SUFFIX,optimus-ads.amap.com,DIRECT' in amap_mod
+    assert 'amdc.js' in amap_mod
+    amap_scripts = [l for l in amap_mod.splitlines() if 'amap.js' in l and not l.strip().startswith('#')]
+    assert len(amap_scripts) >= 9, f'amap module: expected >= 9 amap.js scripts, got {len(amap_scripts)}'
+
+    # Verify Xiaohongshu combined module & merged JS
+    xhs_mod = (ROOT / 'modules/xhs-adblock-feed-time.sgmodule').read_text(encoding='utf-8')
+    assert 'AND,((PROTOCOL,QUIC),(DOMAIN-SUFFIX,xiaohongshu.com)),REJECT' in xhs_mod
+    assert "http-response-jq ^https:\\/\\/edith\\.xiaohongshu\\.com\\/api\\/sns\\/v1\\/search\\/banner_list$ '.data = {}'" in xhs_mod
+    assert "http-response-jq ^https:\\/\\/edith\\.xiaohongshu\\.com\\/api\\/sns\\/v4\\/search\\/trending\\? '.data.queries = [] | .data.hint_word = {}'" in xhs_mod
+    assert 'v\\d+\\/homefeed\\?' in xhs_mod
+    xhs_scripts = [l for l in xhs_mod.splitlines() if 'xhs-adblock-feed-time.js' in l and not l.strip().startswith('#')]
+    assert len(xhs_scripts) == 12, f'xhs module: expected 12 scripts, got {len(xhs_scripts)}'
+
+    xhs_js_path = ROOT / 'modules/scripts/xhs-adblock-feed-time.js'
+    assert xhs_js_path.exists(), 'missing modules/scripts/xhs-adblock-feed-time.js'
+    if shutil.which('node'):
+        subprocess.run(['node', '--check', str(xhs_js_path)], check=True)
+        node_test = r"""
+const fs = require('fs');
+const vm = require('vm');
+const code = fs.readFileSync(process.argv[1], 'utf8');
+function runCase(url, bodyObj) {
+  let result = null;
+  const ctx = {
+    $request: { url },
+    $response: { body: JSON.stringify(bodyObj) },
+    $persistentStore: { read: () => null, write: () => true },
+    $done: (out) => { if (result === null) result = out; },
+    console, Date, JSON, Map, Object, Array, RegExp, String, Number, parseInt, isNaN,
+  };
+  vm.runInNewContext(code, ctx);
+  return result;
+}
+// 1. v6/homefeed: ad removed + note gets timestamp prefix
+const r1 = runCase('https://edith.xiaohongshu.com/api/sns/v6/homefeed?foo=1', {
+  data: [
+    { model_type: 'note', id: '65f000000000000000000001', ads_info: { ad: 1 }, display_title: 'Ad Post' },
+    { model_type: 'note', id: '65f000000000000000000002', display_title: 'Hello XHS' },
+    { model_type: 'note', id: '65f000000000000000000003', display_title: '(2024-03-12) Already Prefixed' },
+  ],
+});
+const out1 = JSON.parse(r1.body);
+if (out1.data.length !== 2) throw new Error('expected 2 items after ad filter, got ' + out1.data.length);
+if (!/^\(\d{4}-\d{2}-\d{2}\) Hello XHS$/.test(out1.data[0].display_title)) {
+  throw new Error('unexpected title: ' + out1.data[0].display_title);
+}
+if (out1.data[1].display_title !== '(2024-03-12) Already Prefixed') {
+  throw new Error('prefix not idempotent: ' + out1.data[1].display_title);
+}
+// 2. future v7/homefeed fallback still applies timestamp
+const r2 = runCase('https://rec.xiaohongshu.com/api/sns/v7/homefeed?x=1', {
+  data: [{ model_type: 'note', id: '65f000000000000000000002', title: 'Future V7' }],
+});
+const out2 = JSON.parse(r2.body);
+if (!/^\(\d{4}-\d{2}-\d{2}\) Future V7$/.test(out2.data[0].title)) {
+  throw new Error('v7 fallback failed: ' + out2.data[0].title);
+}
+// 3. unmatched URL passes through untouched
+const r3 = runCase('https://edith.xiaohongshu.com/api/sns/v1/other', { ok: true });
+if (Object.keys(r3).length !== 0) throw new Error('expected empty $done({}) for unmatched URL');
+"""
+        subprocess.run(['node', '-e', node_test, str(xhs_js_path)], check=True)
+
     assert 'modules' in report and set(report['modules'].keys()) >= {
         'kokoryh_bilibili_keep_tabs',
         'ddgksf_keep_keep_tabs',
         'ddgksf_adblock_keep_tabs',
+        'ddgksf_startup_ads',
+        'netease_adblock_keep_tabs',
+        'amap_adblock_keep_tabs',
+        'xhs_adblock_feed_time',
     }, 'report.json missing modules metadata'
     print('Generated service rule and module checks passed.')

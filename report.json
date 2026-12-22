@@ -32,6 +32,13 @@
   "metacubex-meta-ai": 8,
   "metacubex-openai": 29,
   "modules": {
+    "amap_adblock_keep_tabs": {
+      "map_locals": 7,
+      "rules": 1,
+      "scripts": 10,
+      "skipped_lines": 0,
+      "url_rewrites": 1
+    },
     "ddgksf_adblock_keep_tabs": {
       "body_rewrites": 18,
       "map_locals": 448,
@@ -51,6 +58,15 @@
         "^https?:\\/\\/api\\.gotokeep\\.com\\/config\\/v\\d\\/basic url script-response-body https://raw.githubusercontent.com/ddgksf2013/Scripts/refs/heads/master/keepStyle.js"
       ]
     },
+    "ddgksf_startup_ads": {
+      "body_rewrites": 18,
+      "map_locals": 434,
+      "rules": 6,
+      "scripts": 27,
+      "skipped_lines": 0,
+      "stripped_tab_lines": [],
+      "url_rewrites": 16
+    },
     "kokoryh_bilibili_keep_tabs": {
       "merged_biliuniverse_map_locals": 7,
       "stripped_endpoints": [
@@ -59,6 +75,21 @@
         "/x/v2/account/mine(/ipad)"
       ],
       "upstream": "https://raw.githubusercontent.com/kokoryh/Sparkle/refs/heads/master/release/surge/module/bilibili.sgmodule"
+    },
+    "netease_adblock_keep_tabs": {
+      "map_locals": 6,
+      "scripts": 22,
+      "skipped_lines": 0,
+      "stripped_tab_lines": [
+        "^https?:\\/\\/interface(\\d)?\\.music\\.163\\.com\\/e?api\\/link\\/home\\/framework\\/tab url script-response-body https://gist.githubusercontent.com/ddgksf2013/4f53b7c6083678df25fecc8ff68b52c4/raw/netease.adblock.js"
+      ]
+    },
+    "xhs_adblock_feed_time": {
+      "body_rewrites": 4,
+      "map_locals": 5,
+      "merged_js_bytes": 16956,
+      "rules": 1,
+      "scripts": 12
     }
   },
   "openai_official_voice_collapsed": 853,

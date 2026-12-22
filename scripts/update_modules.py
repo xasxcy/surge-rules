@@ -1,16 +1,26 @@
 #!/usr/bin/env python3
-"""Fetch upstream Surge/QX adblock modules and publish tab-preserving Surge .sgmodule files.
+"""Fetch upstream Surge/QX/Loon adblock modules and publish fixed Surge .sgmodule files.
 
 Generated outputs under modules/:
   1. modules/kokoryh-bilibili-keep-tabs.sgmodule
      Mirrors kokoryh/Sparkle bilibili.sgmodule while stripping bottom/top tab & Mine-page
-     rebuilds (/x/resource/show/tab/v2, /x/resource/patch/tab, /x/v2/account/mine*).
+     rebuilds and merging zero-conflict Map Local rules from BiliUniverse/ADBlock.
   2. modules/ddgksf-keep-keep-tabs.sgmodule
      Converts ddgksf2013 KeepAds.conf (QX rewrite) to native Surge .sgmodule while
      removing the bottom-bar/home-tab purge (/config/v\\d/basic) so Schedule & all tabs remain.
   3. modules/ddgksf-adblock-keep-tabs.sgmodule
      Replacement for the defunct ddgksf2013/Modules/Adblock.sgmodule (HTTP 404): merges
      live upstream StartUpAds.conf + KeepAds.conf (tab-preserving) into one native Surge module.
+  4. modules/ddgksf-startup-ads.sgmodule
+     Standalone conversion of ddgksf2013 StartUpAds.conf (墨鱼去开屏 2.0) with unique script names.
+  5. modules/netease-adblock-keep-tabs.sgmodule
+     Converts ddgksf2013 NeteaseAds.conf with unique script names, binary-body-mode=1 for
+     EAPI AES binary payloads, and strips /link/home/framework/tab to preserve all bottom tabs.
+  6. modules/amap-adblock-keep-tabs.sgmodule
+     Converts ddgksf2013 AmapAds.conf with unique script names (fixing Script-Hub overwrites).
+  7. modules/xhs-adblock-feed-time.sgmodule + modules/scripts/xhs-adblock-feed-time.js
+     Converts Kelee/RuCu6 RedPaper_remove_ads.lpx to native Surge .sgmodule (fixing duplicate
+     script names & jq string-type bugs) and chains meichiny/rednote-feed-time into homefeed.
 """
 from __future__ import annotations
 
@@ -33,11 +43,28 @@ DDGKSF_KEEP_URL = (
     'https://raw.githubusercontent.com/ddgksf2013/Rewrite/master/AdBlock/KeepAds.conf'
 )
 DDGKSF_STARTUP_URL = 'https://ddgksf2013.top/rewrite/StartUpAds.conf'
+DDGKSF_NETEASE_URL = (
+    'https://raw.githubusercontent.com/ddgksf2013/Rewrite/master/AdBlock/NeteaseAds.conf'
+)
+DDGKSF_AMAP_URL = (
+    'https://raw.githubusercontent.com/ddgksf2013/Rewrite/master/AdBlock/AmapAds.conf'
+)
+KELEE_XHS_LPX_URL = 'https://kelee.one/Tool/Loon/Lpx/RedPaper_remove_ads.lpx'
+KELEE_XHS_JS_URL = 'https://kelee.one/Resource/JavaScript/RedPaper/RedPaper_remove_ads.js'
+MEICHINY_XHS_FEED_TIME_JS_URL = (
+    'https://raw.githubusercontent.com/meichiny/rednote-feed-time/rewrite-rule/'
+    'modules/shadowrocket/rednote-feed-time.js'
+)
+HOSTED_XHS_JS_URL = (
+    'https://raw.githubusercontent.com/xasxcy/surge-rules/main/'
+    'modules/scripts/xhs-adblock-feed-time.js'
+)
 
-# Patterns whose interception removes Keep/Bilibili tabs or Mine page; always stripped in QX conversions.
+# Patterns whose interception removes Keep/Bilibili/NetEase tabs or Mine page; always stripped in QX conversions.
 FORBIDDEN_TAB_PATTERNS = (
     re.compile(r'api\\?\.gotokeep\\?\.com.*config.*basic', re.IGNORECASE),
     re.compile(r'app\\?\.bilibili\\?\.com.*(?:resource.*show.*tab|v2.*account.*mine)', re.IGNORECASE),
+    re.compile(r'music\\?\.163\\?\.com.*link.*home.*framework.*tab', re.IGNORECASE),
 )
 
 # Exact substitutions for kokoryh/Sparkle bilibili.sgmodule (fail closed if upstream changes shape).
@@ -183,7 +210,12 @@ def _script_name(prefix: str, pattern: str, script_url: str, used: set[str]) -> 
     return name
 
 
-def parse_qx_rewrite(raw_text: str, prefix: str) -> dict:
+def _normalize_qx_query_pattern(pattern: str) -> str:
+    """Allow query parameters in any order when a QX pattern specifies ?key=val."""
+    return re.sub(r'\\\?(?=[A-Za-z0-9_.-]+=)', r'\\?(?:[^#?&]+&)*', pattern)
+
+
+def parse_qx_rewrite(raw_text: str, prefix: str, *, binary_body_mode: bool = False) -> dict:
     """Convert Quantumult X rewrite rules into Surge .sgmodule sections while filtering tab purges."""
     text = raw_text.replace('\r\n', '\n')
     stripped_head = text.lstrip()
@@ -234,7 +266,8 @@ def parse_qx_rewrite(raw_text: str, prefix: str) -> dict:
             skipped_lines.append(line)
             continue
 
-        pattern, action, rest = m_url.group(1), m_url.group(2).lower(), (m_url.group(3) or '').strip()
+        pattern = _normalize_qx_query_pattern(m_url.group(1))
+        action, rest = m_url.group(2).lower(), (m_url.group(3) or '').strip()
 
         if action == 'reject':
             url_rewrites.append(f'{pattern} - reject')
@@ -256,8 +289,9 @@ def parse_qx_rewrite(raw_text: str, prefix: str) -> dict:
             )
         elif action == 'script-response-body' and rest:
             sname = _script_name(prefix, pattern, rest, used_script_names)
+            bin_opt = ',binary-body-mode=1' if binary_body_mode else ''
             scripts.append(
-                f'{sname} = type=http-response,pattern={_quote_script_pattern(pattern)},requires-body=1,max-size=-1,script-path={rest}'
+                f'{sname} = type=http-response,pattern={_quote_script_pattern(pattern)},requires-body=1{bin_opt},max-size=-1,script-path={rest}'
             )
         elif action == 'script-response-header' and rest:
             sname = _script_name(prefix, pattern, rest, used_script_names)
@@ -294,6 +328,198 @@ def parse_qx_rewrite(raw_text: str, prefix: str) -> dict:
         'stripped_tab_lines': stripped_tab_lines,
         'skipped_lines': skipped_lines,
     }
+
+
+def _loon_json_val_to_jq(val: str) -> str:
+    """Convert a Loon response.json.replace value string into a proper jq literal (fixing Script-Hub string bug)."""
+    raw = val.strip()
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return json.dumps(raw, ensure_ascii=False)
+    return json.dumps(parsed, ensure_ascii=False, separators=(',', ':'))
+
+
+def _loon_path_to_jq(path: str) -> str:
+    clean = path.strip()
+    if clean.startswith('$.'):
+        clean = clean[2:]
+    elif clean.startswith('.'):
+        clean = clean[1:]
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+', clean):
+        raise ValueError(f'Unsupported Loon json path for jq conversion: {path!r}')
+    return '.' + clean
+
+
+def parse_loon_lpx(
+    raw_text: str,
+    prefix: str,
+    *,
+    script_url_override: str | None = None,
+    pattern_overrides: dict[str, str] | None = None,
+) -> dict:
+    """Convert Loon 3.x .lpx plugin into native Surge sections (fail-closed on unknown syntax)."""
+    text = raw_text.replace('\r\n', '\n')
+    if text.lstrip().startswith('<') or '[MitM]' not in text and '[MITM]' not in text:
+        raise ValueError(f'{prefix}: unexpected Loon .lpx upstream content')
+
+    rules: list[str] = []
+    url_rewrites: list[str] = []
+    map_locals: list[str] = []
+    body_rewrites: list[str] = []
+    scripts: list[str] = []
+    hostnames: list[str] = []
+    used_script_names: set[str] = set()
+    section = ''
+
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith(('#', ';', '//')):
+            continue
+        m_sec = re.fullmatch(r'\[([^\]]+)\]', line)
+        if m_sec:
+            section = m_sec.group(1).strip().lower()
+            continue
+
+        if section == 'rule':
+            compact = re.sub(r'\s*,\s*', ',', line)
+            rules.append(compact)
+        elif section == 'mitm':
+            m_host = re.match(r'^hostname\s*=\s*(.+)$', line, flags=re.IGNORECASE)
+            if not m_host:
+                raise ValueError(f'{prefix}: unsupported [MitM] line: {line}')
+            for h in m_host.group(1).split(','):
+                h = h.strip()
+                if h and h not in ('%APPEND%', '%INSERT%'):
+                    hostnames.append(h)
+        elif section == 'rewrite':
+            m_rw = re.match(
+                r'^(request|response)\s+if\s+\$\{url\}\s*~=\s*/(.+?)/[a-z]*\s+then\s+(.+)$',
+                line,
+            )
+            if not m_rw:
+                raise ValueError(f'{prefix}: unsupported [Rewrite] line: {line}')
+            direction, pattern, action = m_rw.group(1), m_rw.group(2), m_rw.group(3).strip()
+            if action == 'reject_dict(200)':
+                map_locals.append(
+                    f'{pattern} data-type=text data="{{}}" status-code=200 header="Content-Type: application/json"'
+                )
+            elif action == 'reject_img(200)':
+                map_locals.append(
+                    f'{pattern} data-type=base64 data="R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" '
+                    'status-code=200 header="Content-Type: image/gif"'
+                )
+            elif action == 'reject_200':
+                map_locals.append(f'{pattern} data-type=text data="" status-code=200')
+            elif action == 'reject':
+                url_rewrites.append(f'{pattern} - reject')
+            elif direction == 'response' and action.startswith('response.json.replace(') and action.endswith(')'):
+                inner = action[len('response.json.replace('):-1]
+                args = json.loads(f'[{inner}]')
+                if len(args) != 2:
+                    raise ValueError(f'{prefix}: invalid response.json.replace args: {line}')
+                paths, vals = args
+                if isinstance(paths, str) and isinstance(vals, str):
+                    paths, vals = [paths], [vals]
+                if not (isinstance(paths, list) and isinstance(vals, list) and len(paths) == len(vals)):
+                    raise ValueError(f'{prefix}: mismatched response.json.replace arrays: {line}')
+                jq_parts = [
+                    f'{_loon_path_to_jq(p)} = {_loon_json_val_to_jq(v)}'
+                    for p, v in zip(paths, vals)
+                ]
+                jq_expr = ' | '.join(jq_parts)
+                body_rewrites.append(f"http-response-jq {pattern} '{jq_expr}'")
+            else:
+                raise ValueError(f'{prefix}: unsupported Loon rewrite action: {line}')
+        elif section == 'script':
+            m_sc = re.match(
+                r'^(request|response)\s+if\s+\$\{url\}\s*~=\s*/(.+?)/[a-z]*\s+then\s+script\("([^"]+)"\)(.*)$',
+                line,
+            )
+            if not m_sc:
+                raise ValueError(f'{prefix}: unsupported [Script] line: {line}')
+            direction, pattern, script_url, opts = m_sc.group(1), m_sc.group(2), m_sc.group(3), m_sc.group(4)
+            if pattern_overrides and pattern in pattern_overrides:
+                pattern = pattern_overrides[pattern]
+            final_url = script_url_override or script_url
+            req_body = '1' if 'requires_body=true' in opts else '0'
+            bin_opt = ',binary-body-mode=1' if 'binary_body_mode=true' in opts else ''
+            surge_type = 'http-response' if direction == 'response' else 'http-request'
+            sname = _script_name(prefix, pattern, final_url, used_script_names)
+            scripts.append(
+                f'{sname} = type={surge_type},pattern={_quote_script_pattern(pattern)},requires-body={req_body}{bin_opt},max-size=-1,script-path={final_url}'
+            )
+        else:
+            raise ValueError(f'{prefix}: unsupported section [{section}] line: {line}')
+
+    return {
+        'rules': list(dict.fromkeys(rules)),
+        'url_rewrites': list(dict.fromkeys(url_rewrites)),
+        'map_locals': list(dict.fromkeys(map_locals)),
+        'body_rewrites': list(dict.fromkeys(body_rewrites)),
+        'scripts': scripts,
+        'hostnames': list(dict.fromkeys(hostnames)),
+        'stripped_tab_lines': [],
+        'skipped_lines': [],
+    }
+
+
+def build_xhs_merged_js(kelee_js: str, feed_time_js: str) -> str:
+    """Merge meichiny/rednote-feed-time into Kelee/RuCu6 RedPaper_remove_ads.js homefeed branch."""
+    k_text = kelee_js.replace('\r\n', '\n')
+    f_text = feed_time_js.replace('\r\n', '\n')
+
+    # Verify upstream rednote-feed-time helper structure & extract helpers cleanly
+    m_helpers = re.search(
+        r'(function decodeTimestamp\(noteId\)[\s\S]*?function processItem\(item\)[\s\S]*?\n\})\n\nif \(Array\.isArray\(obj\?\.data\)\)',
+        f_text,
+    )
+    if not m_helpers:
+        raise ValueError('meichiny rednote-feed-time.js: upstream helper anchor changed')
+    helpers_body = m_helpers.group(1)
+
+    homefeed_anchor = '    obj.data = newItems;\n  }\n} else if (url.includes("/v10/note/video/save")) {'
+    if homefeed_anchor not in k_text:
+        raise ValueError('Kelee RedPaper_remove_ads.js: /v6/homefeed anchor changed upstream')
+
+    fallback_anchor = '} else {\n  $done({});\n}\n\n$done({ body: JSON.stringify(obj) });'
+    if fallback_anchor not in k_text:
+        raise ValueError('Kelee RedPaper_remove_ads.js: final else/$done anchor changed upstream')
+
+    merged = k_text.replace(
+        homefeed_anchor,
+        '    obj.data = newItems;\n  }\n  __xhsApplyFeedTime(obj);\n} else if (url.includes("/v10/note/video/save")) {',
+        1,
+    )
+    merged = merged.replace(
+        fallback_anchor,
+        '} else if (/\\/api\\/sns\\/v\\d+\\/homefeed(?:\\?|$)/.test(url)) {\n'
+        '  __xhsApplyFeedTime(obj);\n'
+        '} else {\n'
+        '  $done({});\n'
+        '}\n\n'
+        '$done({ body: JSON.stringify(obj) });',
+        1,
+    )
+
+    indented_helpers = '\n'.join('  ' + ln if ln else '' for ln in helpers_body.splitlines())
+    helper_block = (
+        '\n\n// --- Merged from meichiny/rednote-feed-time (auto-synced by xasxcy/surge-rules) ---\n'
+        'function __xhsApplyFeedTime(feedObj) {\n'
+        '  if (!Array.isArray(feedObj?.data)) return;\n'
+        '  const thisYear = new Date().getFullYear();\n'
+        f'{indented_helpers}\n'
+        '  for (const item of feedObj.data) {\n'
+        '    processItem(item);\n'
+        '  }\n'
+        '}\n'
+    )
+    banner = (
+        '// Auto-generated by xasxcy/surge-rules (scripts/update_modules.py)\n'
+        f'// AdBlock & Watermark upstream: {KELEE_XHS_JS_URL}\n'
+        f'// Feed-time upstream: {MEICHINY_XHS_FEED_TIME_JS_URL}\n\n'
+    )
+    return banner + merged.rstrip() + helper_block
 
 
 def render_sgmodule(
@@ -409,6 +635,104 @@ def build_modules() -> tuple[dict[str, str], dict]:
         'scripts': len(startup_parsed['scripts']) + len(keep_parsed['scripts']),
         'stripped_tab_lines': startup_parsed['stripped_tab_lines'] + keep_parsed['stripped_tab_lines'],
         'skipped_lines': len(startup_parsed['skipped_lines']) + len(keep_parsed['skipped_lines']),
+    }
+
+    # 4. Standalone ddgksf2013 StartUpAds.conf (墨鱼去开屏 2.0)
+    outputs['modules/ddgksf-startup-ads.sgmodule'] = render_sgmodule(
+        name='墨鱼去开屏 2.0（自托管修复版）',
+        desc='自动同步自 ddgksf2013/StartUpAds.conf，已修复脚本重名覆盖与查询参数顺序兼容，保留全部应用原生 Tab',
+        sources=[DDGKSF_STARTUP_URL],
+        parts=[startup_parsed],
+    )
+    stats['ddgksf_startup_ads'] = {
+        'rules': len(startup_parsed['rules']),
+        'url_rewrites': len(startup_parsed['url_rewrites']),
+        'map_locals': len(startup_parsed['map_locals']),
+        'body_rewrites': len(startup_parsed['body_rewrites']),
+        'scripts': len(startup_parsed['scripts']),
+        'stripped_tab_lines': startup_parsed['stripped_tab_lines'],
+        'skipped_lines': len(startup_parsed['skipped_lines']),
+    }
+
+    # 5. ddgksf2013 NeteaseAds.conf (tab-preserving + binary-body-mode=1 + unique script names)
+    netease_raw = fetch_bytes(DDGKSF_NETEASE_URL, headers=DEFAULT_UA).decode('utf-8-sig')
+    netease_parsed = parse_qx_rewrite(netease_raw, prefix='ddgksf.netease', binary_body_mode=True)
+    if len(netease_parsed['stripped_tab_lines']) < 1:
+        raise ValueError('ddgksf NeteaseAds.conf: expected to strip /link/home/framework/tab rule, found 0')
+    if len(netease_parsed['scripts']) < 20:
+        raise ValueError(f'ddgksf NeteaseAds.conf: unexpectedly few scripts ({len(netease_parsed["scripts"])})')
+    if len(netease_parsed['map_locals']) < 5:
+        raise ValueError(f'ddgksf NeteaseAds.conf: unexpectedly few map_locals ({len(netease_parsed["map_locals"])})')
+
+    outputs['modules/netease-adblock-keep-tabs.sgmodule'] = render_sgmodule(
+        name='网易云音乐净化（保留底栏Tab）',
+        desc='自动同步自 ddgksf2013/NeteaseAds.conf，已移除底栏 Tab 裁剪、修复 23 条同名脚本互相覆盖，并补齐 Surge binary-body-mode=1 以正确处理 EAPI 加密响应',
+        sources=[DDGKSF_NETEASE_URL],
+        parts=[netease_parsed],
+    )
+    stats['netease_adblock_keep_tabs'] = {
+        'map_locals': len(netease_parsed['map_locals']),
+        'scripts': len(netease_parsed['scripts']),
+        'stripped_tab_lines': netease_parsed['stripped_tab_lines'],
+        'skipped_lines': len(netease_parsed['skipped_lines']),
+    }
+
+    # 6. ddgksf2013 AmapAds.conf (unique script names + query-param tolerance)
+    amap_raw = fetch_bytes(DDGKSF_AMAP_URL, headers=DEFAULT_UA).decode('utf-8-sig')
+    amap_parsed = parse_qx_rewrite(amap_raw, prefix='ddgksf.amap')
+    if len(amap_parsed['scripts']) < 9:
+        raise ValueError(f'ddgksf AmapAds.conf: unexpectedly few scripts ({len(amap_parsed["scripts"])})')
+    if len(amap_parsed['map_locals']) + len(amap_parsed['url_rewrites']) < 6:
+        raise ValueError('ddgksf AmapAds.conf: unexpectedly few reject rules')
+
+    outputs['modules/amap-adblock-keep-tabs.sgmodule'] = render_sgmodule(
+        name='高德地图净化（自托管修复版）',
+        desc='自动同步自 ddgksf2013/AmapAds.conf，已修复同名脚本覆盖并保留底部导航 Tab',
+        sources=[DDGKSF_AMAP_URL],
+        parts=[amap_parsed],
+    )
+    stats['amap_adblock_keep_tabs'] = {
+        'rules': len(amap_parsed['rules']),
+        'url_rewrites': len(amap_parsed['url_rewrites']),
+        'map_locals': len(amap_parsed['map_locals']),
+        'scripts': len(amap_parsed['scripts']),
+        'skipped_lines': len(amap_parsed['skipped_lines']),
+    }
+
+    # 7. Xiaohongshu combined module: Kelee/RuCu6 RedPaper_remove_ads + meichiny/rednote-feed-time
+    kelee_xhs_lpx = fetch_bytes(KELEE_XHS_LPX_URL, headers=SURGE_UA).decode('utf-8-sig')
+    kelee_xhs_js = fetch_bytes(KELEE_XHS_JS_URL, headers=SURGE_UA).decode('utf-8-sig')
+    meichiny_feed_js = fetch_bytes(MEICHINY_XHS_FEED_TIME_JS_URL, headers=DEFAULT_UA).decode('utf-8-sig')
+
+    xhs_merged_js = build_xhs_merged_js(kelee_xhs_js, meichiny_feed_js)
+    xhs_parsed = parse_loon_lpx(
+        kelee_xhs_lpx,
+        prefix='xhs.adblock',
+        script_url_override=HOSTED_XHS_JS_URL,
+        pattern_overrides={
+            r'^https:\/\/(?:edith|rec)\.xiaohongshu\.com\/api\/sns\/v6\/homefeed\?': (
+                r'^https:\/\/(?:edith|rec)\.xiaohongshu\.com\/api\/sns\/v\d+\/homefeed\?'
+            ),
+        },
+    )
+    if len(xhs_parsed['scripts']) < 12:
+        raise ValueError(f'Kelee RedPaper_remove_ads.lpx: unexpectedly few scripts ({len(xhs_parsed["scripts"])})')
+    if len(xhs_parsed['body_rewrites']) < 4:
+        raise ValueError(f'Kelee RedPaper_remove_ads.lpx: unexpectedly few jq rewrites ({len(xhs_parsed["body_rewrites"])})')
+
+    outputs['modules/scripts/xhs-adblock-feed-time.js'] = xhs_merged_js
+    outputs['modules/xhs-adblock-feed-time.sgmodule'] = render_sgmodule(
+        name='小红书去广告去水印 + Feed 发帖时间',
+        desc='自动同步自 Kelee/RuCu6 RedPaper_remove_ads（明文去广告+无水印+QUIC阻断）并融合 meichiny/rednote-feed-time（首页笔记标题前置发帖时间），已修复 Script-Hub 脚本重名覆盖与 jq 类型错误，零冲突保留原版 Tab',
+        sources=[KELEE_XHS_LPX_URL, KELEE_XHS_JS_URL, MEICHINY_XHS_FEED_TIME_JS_URL],
+        parts=[xhs_parsed],
+    )
+    stats['xhs_adblock_feed_time'] = {
+        'rules': len(xhs_parsed['rules']),
+        'map_locals': len(xhs_parsed['map_locals']),
+        'body_rewrites': len(xhs_parsed['body_rewrites']),
+        'scripts': len(xhs_parsed['scripts']),
+        'merged_js_bytes': len(xhs_merged_js.encode('utf-8')),
     }
 
     return outputs, stats
