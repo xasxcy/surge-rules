@@ -105,7 +105,7 @@
     "xhs_adblock_feed_time": {
       "body_rewrites": 4,
       "map_locals": 5,
-      "merged_js_bytes": 16956,
+      "merged_js_bytes": 17573,
       "rules": 1,
       "scripts": 12
     }

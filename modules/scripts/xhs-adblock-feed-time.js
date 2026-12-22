@@ -348,7 +348,9 @@ if (url.includes("/v1/interaction/comment/video/download")) {
     }
     obj.data = newItems;
   }
-  __xhsApplyFeedTime(obj);
+  if (__xhsIsFeedTimeEnabled()) {
+    __xhsApplyFeedTime(obj);
+  }
 } else if (url.includes("/v10/note/video/save")) {
   // 视频保存请求
   let videoFeed = JSON.parse($persistentStore.read("redBookVideoFeed")); // 普通视频 读取持久化存储
@@ -381,7 +383,11 @@ if (url.includes("/v1/interaction/comment/video/download")) {
     obj.data.items = obj.data.items.filter((i) => i?.model_type === "note");
   }
 } else if (/\/api\/sns\/v\d+\/homefeed(?:\?|$)/.test(url)) {
-  __xhsApplyFeedTime(obj);
+  if (__xhsIsFeedTimeEnabled()) {
+    __xhsApplyFeedTime(obj);
+  } else {
+    $done({});
+  }
 } else {
   $done({});
 }
@@ -415,6 +421,19 @@ function replaceRedIdWithFmz200(obj) {
 }
 
 // --- Merged from meichiny/rednote-feed-time (auto-synced by xasxcy/surge-rules) ---
+function __xhsIsFeedTimeEnabled() {
+  if (typeof $argument === "undefined" || $argument === null) return false;
+  let raw = $argument;
+  if (typeof raw === "object") {
+    raw = raw.feedTime ?? raw.show_feed_time ?? "";
+  }
+  let val = String(raw).trim();
+  const m = val.match(/(?:^|[&,;\s])(?:feedTime|show_feed_time)\s*=\s*([^&,;\s]+)/i);
+  if (m) val = m[1];
+  const lower = val.trim().toLowerCase();
+  return lower === "true" || lower === "1" || lower === "on" || lower === "yes" || lower === "开启";
+}
+
 function __xhsApplyFeedTime(feedObj) {
   if (!Array.isArray(feedObj?.data)) return;
   const thisYear = new Date().getFullYear();

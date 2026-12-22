@@ -303,6 +303,8 @@ if __name__ == '__main__':
 
     # Verify Xiaohongshu combined module & merged JS
     xhs_mod = (ROOT / 'modules/xhs-adblock-feed-time.sgmodule').read_text(encoding='utf-8')
+    assert '#!arguments=show_feed_time:false' in xhs_mod, 'xhs module must default show_feed_time to false'
+    assert 'argument="feedTime={{{show_feed_time}}}"' in xhs_mod, 'xhs homefeed script must wire show_feed_time argument'
     assert 'AND,((PROTOCOL,QUIC),(DOMAIN-SUFFIX,xiaohongshu.com)),REJECT' in xhs_mod
     assert "http-response-jq ^https:\\/\\/edith\\.xiaohongshu\\.com\\/api\\/sns\\/v1\\/search\\/banner_list$ '.data = {}'" in xhs_mod
     assert "http-response-jq ^https:\\/\\/edith\\.xiaohongshu\\.com\\/api\\/sns\\/v4\\/search\\/trending\\? '.data.queries = [] | .data.hint_word = {}'" in xhs_mod
@@ -318,7 +320,7 @@ if __name__ == '__main__':
 const fs = require('fs');
 const vm = require('vm');
 const code = fs.readFileSync(process.argv[1], 'utf8');
-function runCase(url, bodyObj) {
+function runCase(url, bodyObj, arg) {
   let result = null;
   const ctx = {
     $request: { url },
@@ -327,35 +329,52 @@ function runCase(url, bodyObj) {
     $done: (out) => { if (result === null) result = out; },
     console, Date, JSON, Map, Object, Array, RegExp, String, Number, parseInt, isNaN,
   };
+  if (arg !== undefined) ctx.$argument = arg;
   vm.runInNewContext(code, ctx);
   return result;
 }
-// 1. v6/homefeed: ad removed + note gets timestamp prefix
-const r1 = runCase('https://edith.xiaohongshu.com/api/sns/v6/homefeed?foo=1', {
+const sampleFeed = {
   data: [
     { model_type: 'note', id: '65f000000000000000000001', ads_info: { ad: 1 }, display_title: 'Ad Post' },
     { model_type: 'note', id: '65f000000000000000000002', display_title: 'Hello XHS' },
     { model_type: 'note', id: '65f000000000000000000003', display_title: '(2024-03-12) Already Prefixed' },
   ],
-});
-const out1 = JSON.parse(r1.body);
-if (out1.data.length !== 2) throw new Error('expected 2 items after ad filter, got ' + out1.data.length);
-if (!/^\(\d{4}-\d{2}-\d{2}\) Hello XHS$/.test(out1.data[0].display_title)) {
-  throw new Error('unexpected title: ' + out1.data[0].display_title);
+};
+// 1. Default OFF (feedTime=false and omitted $argument): ad removed, title NOT prefixed
+for (const offArg of ['feedTime=false', 'feedTime=0', undefined]) {
+  const rOff = runCase('https://edith.xiaohongshu.com/api/sns/v6/homefeed?foo=1', sampleFeed, offArg);
+  const outOff = JSON.parse(rOff.body);
+  if (outOff.data.length !== 2) throw new Error('expected 2 items when OFF, got ' + outOff.data.length);
+  if (outOff.data[0].display_title !== 'Hello XHS') {
+    throw new Error('title should NOT be prefixed when OFF: ' + outOff.data[0].display_title);
+  }
 }
-if (out1.data[1].display_title !== '(2024-03-12) Already Prefixed') {
-  throw new Error('prefix not idempotent: ' + out1.data[1].display_title);
+// 2. Enabled ON (feedTime=true / feedTime=1): ad removed + note gets timestamp prefix + idempotent
+for (const onArg of ['feedTime=true', 'feedTime=1']) {
+  const rOn = runCase('https://edith.xiaohongshu.com/api/sns/v6/homefeed?foo=1', sampleFeed, onArg);
+  const outOn = JSON.parse(rOn.body);
+  if (outOn.data.length !== 2) throw new Error('expected 2 items after ad filter, got ' + outOn.data.length);
+  if (!/^\(\d{4}-\d{2}-\d{2}\) Hello XHS$/.test(outOn.data[0].display_title)) {
+    throw new Error('unexpected title when ON: ' + outOn.data[0].display_title);
+  }
+  if (outOn.data[1].display_title !== '(2024-03-12) Already Prefixed') {
+    throw new Error('prefix not idempotent: ' + outOn.data[1].display_title);
+  }
 }
-// 2. future v7/homefeed fallback still applies timestamp
-const r2 = runCase('https://rec.xiaohongshu.com/api/sns/v7/homefeed?x=1', {
+// 3. future v7/homefeed fallback respects toggle
+const r2Off = runCase('https://rec.xiaohongshu.com/api/sns/v7/homefeed?x=1', {
   data: [{ model_type: 'note', id: '65f000000000000000000002', title: 'Future V7' }],
-});
-const out2 = JSON.parse(r2.body);
-if (!/^\(\d{4}-\d{2}-\d{2}\) Future V7$/.test(out2.data[0].title)) {
-  throw new Error('v7 fallback failed: ' + out2.data[0].title);
+}, 'feedTime=false');
+if (Object.keys(r2Off).length !== 0) throw new Error('v7 fallback should pass through when OFF');
+const r2On = runCase('https://rec.xiaohongshu.com/api/sns/v7/homefeed?x=1', {
+  data: [{ model_type: 'note', id: '65f000000000000000000002', title: 'Future V7' }],
+}, 'feedTime=true');
+const out2On = JSON.parse(r2On.body);
+if (!/^\(\d{4}-\d{2}-\d{2}\) Future V7$/.test(out2On.data[0].title)) {
+  throw new Error('v7 fallback failed when ON: ' + out2On.data[0].title);
 }
-// 3. unmatched URL passes through untouched
-const r3 = runCase('https://edith.xiaohongshu.com/api/sns/v1/other', { ok: true });
+// 4. unmatched URL passes through untouched
+const r3 = runCase('https://edith.xiaohongshu.com/api/sns/v1/other', { ok: true }, 'feedTime=true');
 if (Object.keys(r3).length !== 0) throw new Error('expected empty $done({}) for unmatched URL');
 """
         subprocess.run(['node', '-e', node_test, str(xhs_js_path)], check=True)
