@@ -52,6 +52,7 @@
       ]
     },
     "kokoryh_bilibili_keep_tabs": {
+      "merged_biliuniverse_map_locals": 7,
       "stripped_endpoints": [
         "/x/resource/patch/tab(/v2)",
         "/x/resource/show/tab/v2",

@@ -189,6 +189,14 @@ if __name__ == '__main__':
             assert bad not in line, f'kokoryh module active line still contains {bad}: {line}'
     assert 'bilibili.json = type=http-response' in kokoryh_mod
     assert 'bilibili.protobuf = type=http-response' in kokoryh_mod
+    for required in (
+        'manga\\.bilibili\\.com',
+        'cm\\.bilibili\\.com',
+        'adtrack\\.qianwen\\.com',
+        'tkio-redirect\\.solar-engine\\.com',
+        'api\\.vc\\.bilibili\\.com',
+    ):
+        assert required in kokoryh_mod, f'kokoryh module missing merged BiliUniverse block: {required}'
 
     for keep_mod_name, min_lines in (
         ('modules/ddgksf-keep-keep-tabs.sgmodule', 20),
