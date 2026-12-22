@@ -31,6 +31,35 @@
   "metacubex-gemini": 58,
   "metacubex-meta-ai": 8,
   "metacubex-openai": 29,
+  "modules": {
+    "ddgksf_adblock_keep_tabs": {
+      "body_rewrites": 18,
+      "map_locals": 448,
+      "rules": 6,
+      "scripts": 29,
+      "skipped_lines": 0,
+      "stripped_tab_lines": [
+        "^https?:\\/\\/api\\.gotokeep\\.com\\/config\\/v\\d\\/basic url script-response-body https://raw.githubusercontent.com/ddgksf2013/Scripts/refs/heads/master/keepStyle.js"
+      ],
+      "url_rewrites": 16
+    },
+    "ddgksf_keep_keep_tabs": {
+      "map_locals": 14,
+      "scripts": 2,
+      "skipped_lines": 0,
+      "stripped_tab_lines": [
+        "^https?:\\/\\/api\\.gotokeep\\.com\\/config\\/v\\d\\/basic url script-response-body https://raw.githubusercontent.com/ddgksf2013/Scripts/refs/heads/master/keepStyle.js"
+      ]
+    },
+    "kokoryh_bilibili_keep_tabs": {
+      "stripped_endpoints": [
+        "/x/resource/patch/tab(/v2)",
+        "/x/resource/show/tab/v2",
+        "/x/v2/account/mine(/ipad)"
+      ],
+      "upstream": "https://raw.githubusercontent.com/kokoryh/Sparkle/refs/heads/master/release/surge/module/bilibili.sgmodule"
+    }
+  },
   "openai_official_voice_collapsed": 853,
   "openai_official_voice_prefixes": 859,
   "sukka": 60,

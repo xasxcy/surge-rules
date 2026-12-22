@@ -17,15 +17,17 @@ jobs:
         with:
           python-version: '3.12'
       - run: python scripts/update.py
+      - name: Update tab-preserving Surge modules
+        run: python scripts/update_modules.py
       - name: Verify generated service coverage
         run: python scripts/verify.py
       - name: Publish validated updates
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add rules report.json
+          git add rules modules report.json
           if ! git diff --cached --quiet; then
-            git commit -m 'Update upstream AI rules'
+            git commit -m 'Update upstream AI rules and modules'
             # Fail closed if main advanced during the run so unverified rebased outputs are never pushed.
             git push origin HEAD:main
           fi

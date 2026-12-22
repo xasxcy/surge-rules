@@ -178,4 +178,37 @@ if __name__ == '__main__':
         report['httpdns_curated_rules'],
         len(httpdns_rules),
     )
-    print('Generated service rule checks passed.')
+
+    # Verify auto-generated tab-preserving Surge modules
+    kokoryh_mod = (ROOT / 'modules/kokoryh-bilibili-keep-tabs.sgmodule').read_text(encoding='utf-8')
+    assert kokoryh_mod.startswith('#!name='), 'kokoryh module must start with #!name='
+    for line in kokoryh_mod.splitlines():
+        if line.strip().startswith('#'):
+            continue
+        for bad in (r'show\/tab\/v2', r'patch\/tab', r'account\/(?:mine', r'mine(?:\/ipad)'):
+            assert bad not in line, f'kokoryh module active line still contains {bad}: {line}'
+    assert 'bilibili.json = type=http-response' in kokoryh_mod
+    assert 'bilibili.protobuf = type=http-response' in kokoryh_mod
+
+    for keep_mod_name, min_lines in (
+        ('modules/ddgksf-keep-keep-tabs.sgmodule', 20),
+        ('modules/ddgksf-adblock-keep-tabs.sgmodule', 400),
+    ):
+        mod_text = (ROOT / keep_mod_name).read_text(encoding='utf-8')
+        assert mod_text.startswith('#!name='), f'{keep_mod_name} must start with #!name='
+        active_lines = [l.strip() for l in mod_text.splitlines() if l.strip() and not l.strip().startswith('#')]
+        assert len(active_lines) >= min_lines, f'{keep_mod_name}: unexpectedly short ({len(active_lines)})'
+        for line in active_lines:
+            assert 'config\\/v\\d\\/basic' not in line and 'config/v' not in line, (
+                f'{keep_mod_name}: Keep bottom-bar/tab purge survived: {line}'
+            )
+            assert 'reject-tinygif' not in line, f'{keep_mod_name}: invalid Surge URL rewrite action reject-tinygif'
+        assert any('people\\/my$' in l for l in active_lines), f'{keep_mod_name}: missing Keep people/my adblock'
+        assert any('twins\\/v4\\/feed\\/course' in l for l in active_lines), f'{keep_mod_name}: missing Keep feed adblock'
+
+    assert 'modules' in report and set(report['modules'].keys()) >= {
+        'kokoryh_bilibili_keep_tabs',
+        'ddgksf_keep_keep_tabs',
+        'ddgksf_adblock_keep_tabs',
+    }, 'report.json missing modules metadata'
+    print('Generated service rule and module checks passed.')
