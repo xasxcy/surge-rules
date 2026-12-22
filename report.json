@@ -32,13 +32,6 @@
   "metacubex-meta-ai": 8,
   "metacubex-openai": 29,
   "modules": {
-    "amap_adblock_keep_tabs": {
-      "map_locals": 7,
-      "rules": 1,
-      "scripts": 10,
-      "skipped_lines": 0,
-      "url_rewrites": 1
-    },
     "ddgksf_adblock_keep_tabs": {
       "body_rewrites": 18,
       "map_locals": 448,
@@ -66,6 +59,31 @@
       "skipped_lines": 0,
       "stripped_tab_lines": [],
       "url_rewrites": 16
+    },
+    "ddgksf_weibo_intl_adblock": {
+      "map_locals": 3,
+      "rules": 2,
+      "scripts": 8,
+      "skipped_lines": 0
+    },
+    "kelee_amap_adblock": {
+      "body_rewrites": 11,
+      "inlined_jq_files": 2,
+      "map_locals": 7
+    },
+    "kelee_caiyun_adblock": {
+      "map_locals": 2,
+      "rules": 3,
+      "scripts": 1
+    },
+    "kelee_weibo_adblock": {
+      "map_locals": 18,
+      "rules": 3,
+      "scripts": 20
+    },
+    "kelee_zhihu_adblock": {
+      "body_rewrites": 13,
+      "map_locals": 15
     },
     "kokoryh_bilibili_keep_tabs": {
       "merged_biliuniverse_map_locals": 7,

@@ -16,11 +16,21 @@ Generated outputs under modules/:
   5. modules/netease-adblock-keep-tabs.sgmodule
      Converts ddgksf2013 NeteaseAds.conf with unique script names, binary-body-mode=1 for
      EAPI AES binary payloads, and strips /link/home/framework/tab to preserve all bottom tabs.
-  6. modules/amap-adblock-keep-tabs.sgmodule
-     Converts ddgksf2013 AmapAds.conf with unique script names (fixing Script-Hub overwrites).
-  7. modules/xhs-adblock-feed-time.sgmodule + modules/scripts/xhs-adblock-feed-time.js
+  6. modules/xhs-adblock-feed-time.sgmodule + modules/scripts/xhs-adblock-feed-time.js
      Converts Kelee/RuCu6 RedPaper_remove_ads.lpx to native Surge .sgmodule (fixing duplicate
      script names & jq string-type bugs) and chains meichiny/rednote-feed-time into homefeed.
+  7. modules/kelee-amap-adblock.sgmodule
+     Converts Kelee Amap_remove_ads.lpx (pure native jq + Map Local, inlining updatable.jq &
+     search_poi_detail.jq and merging same-URL jq pipelines).
+  8. modules/kelee-zhihu-adblock.sgmodule
+     Converts Kelee Zhihu_remove_ads.lpx (pure native jq + Map Local, HTTPDNS/QUIC strip).
+  9. modules/kelee-weibo-adblock.sgmodule
+     Converts Kelee/RuCu6 Weibo_remove_ads.lpx for domestic Weibo with unique script names.
+  10. modules/kelee-caiyun-adblock.sgmodule
+      Converts Kelee/RuCu6 ColorfulClouds_remove_ads.lpx (fixing missing wrapper.cyapi.cn MITM).
+  11. modules/ddgksf-weibo-intl-adblock.sgmodule
+      Extracts the Weibo International section from ddgksf2013 WeiboAds.conf with unique script
+      names and scoped MITM hostnames.
 """
 from __future__ import annotations
 
@@ -46,11 +56,15 @@ DDGKSF_STARTUP_URL = 'https://ddgksf2013.top/rewrite/StartUpAds.conf'
 DDGKSF_NETEASE_URL = (
     'https://raw.githubusercontent.com/ddgksf2013/Rewrite/master/AdBlock/NeteaseAds.conf'
 )
-DDGKSF_AMAP_URL = (
-    'https://raw.githubusercontent.com/ddgksf2013/Rewrite/master/AdBlock/AmapAds.conf'
+DDGKSF_WEIBO_URL = (
+    'https://raw.githubusercontent.com/ddgksf2013/Rewrite/master/AdBlock/WeiboAds.conf'
 )
 KELEE_XHS_LPX_URL = 'https://kelee.one/Tool/Loon/Lpx/RedPaper_remove_ads.lpx'
 KELEE_XHS_JS_URL = 'https://kelee.one/Resource/JavaScript/RedPaper/RedPaper_remove_ads.js'
+KELEE_AMAP_LPX_URL = 'https://kelee.one/Tool/Loon/Lpx/Amap_remove_ads.lpx'
+KELEE_ZHIHU_LPX_URL = 'https://kelee.one/Tool/Loon/Lpx/Zhihu_remove_ads.lpx'
+KELEE_WEIBO_LPX_URL = 'https://kelee.one/Tool/Loon/Lpx/Weibo_remove_ads.lpx'
+KELEE_CAIYUN_LPX_URL = 'https://kelee.one/Tool/Loon/Lpx/ColorfulClouds_remove_ads.lpx'
 MEICHINY_XHS_FEED_TIME_JS_URL = (
     'https://raw.githubusercontent.com/meichiny/rednote-feed-time/rewrite-rule/'
     'modules/shadowrocket/rednote-feed-time.js'
@@ -346,9 +360,59 @@ def _loon_path_to_jq(path: str) -> str:
         clean = clean[2:]
     elif clean.startswith('.'):
         clean = clean[1:]
-    if not re.fullmatch(r'[A-Za-z0-9_.-]+', clean):
-        raise ValueError(f'Unsupported Loon json path for jq conversion: {path!r}')
-    return '.' + clean
+    if not clean:
+        raise ValueError(f'Empty Loon json path: {path!r}')
+    segs = clean.split('.')
+    out: list[str] = []
+    for seg in segs:
+        if not seg:
+            raise ValueError(f'Invalid Loon json path segment in {path!r}')
+        if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', seg):
+            out.append(f'.{seg}')
+        else:
+            out.append(f'.{json.dumps(seg, ensure_ascii=False)}')
+    return ''.join(out)
+
+
+def _strip_jq_comments_and_flatten(src: str) -> str:
+    """Strip # comments outside double-quoted strings and collapse to a single-line jq program."""
+    parts: list[str] = []
+    for line in src.splitlines():
+        in_str = False
+        esc = False
+        cut = len(line)
+        for idx, ch in enumerate(line):
+            if in_str:
+                if esc:
+                    esc = False
+                elif ch == '\\':
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+            else:
+                if ch == '"':
+                    in_str = True
+                elif ch == '#':
+                    cut = idx
+                    break
+        piece = line[:cut].strip()
+        if piece:
+            parts.append(piece)
+    return ' '.join(parts)
+
+
+def _combine_jq_stages(stages: list[str]) -> str:
+    """Chain multiple jq stages for the same URL pattern safely (wrapping def/pipe stages)."""
+    if len(stages) == 1:
+        return stages[0]
+    wrapped: list[str] = []
+    for expr in stages:
+        s = expr.strip()
+        if 'def ' in s or '|' in s:
+            wrapped.append(f'({s})')
+        else:
+            wrapped.append(s)
+    return ' | '.join(wrapped)
 
 
 def parse_loon_lpx(
@@ -357,19 +421,21 @@ def parse_loon_lpx(
     *,
     script_url_override: str | None = None,
     pattern_overrides: dict[str, str] | None = None,
+    extra_hostnames: list[str] | None = None,
 ) -> dict:
     """Convert Loon 3.x .lpx plugin into native Surge sections (fail-closed on unknown syntax)."""
     text = raw_text.replace('\r\n', '\n')
-    if text.lstrip().startswith('<') or '[MitM]' not in text and '[MITM]' not in text:
+    if text.lstrip().startswith('<') or ('[MitM]' not in text and '[MITM]' not in text):
         raise ValueError(f'{prefix}: unexpected Loon .lpx upstream content')
 
     rules: list[str] = []
     url_rewrites: list[str] = []
     map_locals: list[str] = []
-    body_rewrites: list[str] = []
+    jq_by_pattern: dict[str, list[str]] = {}
     scripts: list[str] = []
     hostnames: list[str] = []
     used_script_names: set[str] = set()
+    fetched_jq_files: list[str] = []
     section = ''
 
     for raw_line in text.splitlines():
@@ -427,8 +493,32 @@ def parse_loon_lpx(
                     f'{_loon_path_to_jq(p)} = {_loon_json_val_to_jq(v)}'
                     for p, v in zip(paths, vals)
                 ]
-                jq_expr = ' | '.join(jq_parts)
-                body_rewrites.append(f"http-response-jq {pattern} '{jq_expr}'")
+                jq_by_pattern.setdefault(pattern, []).append(' | '.join(jq_parts))
+            elif direction == 'response' and action.startswith('response.json.delete(') and action.endswith(')'):
+                inner = action[len('response.json.delete('):-1]
+                arg = json.loads(inner)
+                paths = [arg] if isinstance(arg, str) else arg
+                if not isinstance(paths, list) or not paths:
+                    raise ValueError(f'{prefix}: invalid response.json.delete arg: {line}')
+                del_args = ', '.join(_loon_path_to_jq(p) for p in paths)
+                jq_by_pattern.setdefault(pattern, []).append(f'del({del_args})')
+            elif direction == 'response' and action.startswith('response.json.jq(') and action.endswith(')'):
+                inner = action[len('response.json.jq('):-1]
+                expr = json.loads(inner)
+                if not isinstance(expr, str) or not expr.strip():
+                    raise ValueError(f'{prefix}: invalid response.json.jq arg: {line}')
+                jq_by_pattern.setdefault(pattern, []).append(_strip_jq_comments_and_flatten(expr))
+            elif direction == 'response' and action.startswith('response.json.jq_file(') and action.endswith(')'):
+                inner = action[len('response.json.jq_file('):-1]
+                jq_url = json.loads(inner)
+                if not isinstance(jq_url, str) or not jq_url.startswith('http'):
+                    raise ValueError(f'{prefix}: invalid response.json.jq_file url: {line}')
+                jq_raw = fetch_bytes(jq_url, headers=SURGE_UA).decode('utf-8-sig')
+                jq_flat = _strip_jq_comments_and_flatten(jq_raw)
+                if not jq_flat:
+                    raise ValueError(f'{prefix}: empty jq_file from {jq_url}')
+                fetched_jq_files.append(jq_url)
+                jq_by_pattern.setdefault(pattern, []).append(jq_flat)
             else:
                 raise ValueError(f'{prefix}: unsupported Loon rewrite action: {line}')
         elif section == 'script':
@@ -452,6 +542,16 @@ def parse_loon_lpx(
         else:
             raise ValueError(f'{prefix}: unsupported section [{section}] line: {line}')
 
+    body_rewrites: list[str] = []
+    for pattern, stages in jq_by_pattern.items():
+        combined = _combine_jq_stages(stages)
+        if "'" in combined:
+            raise ValueError(f'{prefix}: jq expression contains single quote, unsupported by single-quoted Surge syntax: {pattern}')
+        body_rewrites.append(f"http-response-jq {pattern} '{combined}'")
+
+    if extra_hostnames:
+        hostnames.extend(extra_hostnames)
+
     return {
         'rules': list(dict.fromkeys(rules)),
         'url_rewrites': list(dict.fromkeys(url_rewrites)),
@@ -461,7 +561,24 @@ def parse_loon_lpx(
         'hostnames': list(dict.fromkeys(hostnames)),
         'stripped_tab_lines': [],
         'skipped_lines': [],
+        'fetched_jq_files': fetched_jq_files,
     }
+
+
+def extract_ddgksf_weibo_intl(raw_text: str) -> str:
+    """Extract only the Weibo International section from ddgksf2013 WeiboAds.conf with scoped MITM."""
+    text = raw_text.replace('\r\n', '\n')
+    marker = '# ======= 微博国际版 ======= #'
+    if marker not in text:
+        raise ValueError('ddgksf WeiboAds.conf: Weibo International section header not found')
+    intl_part = text.split(marker, 1)[1]
+    scoped_header = (
+        'hostname = weibointl.api.weibo.cn, weibointl.api.weibo.com, '
+        'api.weibo.cn, mapi.weibo.cn, api.weibo.com, mapi.weibo.com, '
+        'sdkapp.uve.weibo.com, wbapp.uve.weibo.com\n'
+        'host, sdkapp.uve.weibo.com, direct\n'
+    )
+    return scoped_header + intl_part
 
 
 def build_xhs_merged_js(kelee_js: str, feed_time_js: str) -> str:
@@ -677,29 +794,7 @@ def build_modules() -> tuple[dict[str, str], dict]:
         'skipped_lines': len(netease_parsed['skipped_lines']),
     }
 
-    # 6. ddgksf2013 AmapAds.conf (unique script names + query-param tolerance)
-    amap_raw = fetch_bytes(DDGKSF_AMAP_URL, headers=DEFAULT_UA).decode('utf-8-sig')
-    amap_parsed = parse_qx_rewrite(amap_raw, prefix='ddgksf.amap')
-    if len(amap_parsed['scripts']) < 9:
-        raise ValueError(f'ddgksf AmapAds.conf: unexpectedly few scripts ({len(amap_parsed["scripts"])})')
-    if len(amap_parsed['map_locals']) + len(amap_parsed['url_rewrites']) < 6:
-        raise ValueError('ddgksf AmapAds.conf: unexpectedly few reject rules')
-
-    outputs['modules/amap-adblock-keep-tabs.sgmodule'] = render_sgmodule(
-        name='高德地图净化（自托管修复版）',
-        desc='自动同步自 ddgksf2013/AmapAds.conf，已修复同名脚本覆盖并保留底部导航 Tab',
-        sources=[DDGKSF_AMAP_URL],
-        parts=[amap_parsed],
-    )
-    stats['amap_adblock_keep_tabs'] = {
-        'rules': len(amap_parsed['rules']),
-        'url_rewrites': len(amap_parsed['url_rewrites']),
-        'map_locals': len(amap_parsed['map_locals']),
-        'scripts': len(amap_parsed['scripts']),
-        'skipped_lines': len(amap_parsed['skipped_lines']),
-    }
-
-    # 7. Xiaohongshu combined module: Kelee/RuCu6 RedPaper_remove_ads + meichiny/rednote-feed-time
+    # 6. Xiaohongshu combined module: Kelee/RuCu6 RedPaper_remove_ads + meichiny/rednote-feed-time
     kelee_xhs_lpx = fetch_bytes(KELEE_XHS_LPX_URL, headers=SURGE_UA).decode('utf-8-sig')
     kelee_xhs_js = fetch_bytes(KELEE_XHS_JS_URL, headers=SURGE_UA).decode('utf-8-sig')
     meichiny_feed_js = fetch_bytes(MEICHINY_XHS_FEED_TIME_JS_URL, headers=DEFAULT_UA).decode('utf-8-sig')
@@ -723,7 +818,7 @@ def build_modules() -> tuple[dict[str, str], dict]:
     outputs['modules/scripts/xhs-adblock-feed-time.js'] = xhs_merged_js
     outputs['modules/xhs-adblock-feed-time.sgmodule'] = render_sgmodule(
         name='小红书去广告去水印 + Feed 发帖时间',
-        desc='自动同步自 Kelee/RuCu6 RedPaper_remove_ads（明文去广告+无水印+QUIC阻断）并融合 meichiny/rednote-feed-time（首页笔记标题前置发帖时间），已修复 Script-Hub 脚本重名覆盖与 jq 类型错误，零冲突保留原版 Tab',
+        desc='自动同步自可莉/RuCu6 RedPaper_remove_ads（明文去广告+无水印+QUIC阻断）并融合 meichiny/rednote-feed-time（首页笔记标题前置发帖时间），已修复 Script-Hub 脚本重名覆盖与 jq 类型错误，零冲突保留原版 Tab',
         sources=[KELEE_XHS_LPX_URL, KELEE_XHS_JS_URL, MEICHINY_XHS_FEED_TIME_JS_URL],
         parts=[xhs_parsed],
     )
@@ -733,6 +828,115 @@ def build_modules() -> tuple[dict[str, str], dict]:
         'body_rewrites': len(xhs_parsed['body_rewrites']),
         'scripts': len(xhs_parsed['scripts']),
         'merged_js_bytes': len(xhs_merged_js.encode('utf-8')),
+    }
+
+    # 7. Kelee Amap (高德地图去广告 · 纯原生 jq 版)
+    kelee_amap_lpx = fetch_bytes(KELEE_AMAP_LPX_URL, headers=SURGE_UA).decode('utf-8-sig')
+    kelee_amap_parsed = parse_loon_lpx(kelee_amap_lpx, prefix='kelee.amap')
+    if len(kelee_amap_parsed['body_rewrites']) < 8 or len(kelee_amap_parsed['map_locals']) < 6:
+        raise ValueError(
+            f'Kelee Amap_remove_ads.lpx: unexpectedly few rules '
+            f'(jq={len(kelee_amap_parsed["body_rewrites"])}, map_local={len(kelee_amap_parsed["map_locals"])})'
+        )
+    if len(kelee_amap_parsed['fetched_jq_files']) < 2:
+        raise ValueError('Kelee Amap_remove_ads.lpx: expected to inline updatable.jq & search_poi_detail.jq')
+
+    outputs['modules/kelee-amap-adblock.sgmodule'] = render_sgmodule(
+        name='高德地图去广告（可莉纯 jq 版）',
+        desc='自动同步自可莉 Amap_remove_ads.lpx，已将 updatable.jq 与 search_poi_detail.jq 内联并合并同路由 jq 管道，纯原生无 JS 混淆，保留底部导航 Tab',
+        sources=[KELEE_AMAP_LPX_URL, *kelee_amap_parsed['fetched_jq_files']],
+        parts=[kelee_amap_parsed],
+    )
+    stats['kelee_amap_adblock'] = {
+        'map_locals': len(kelee_amap_parsed['map_locals']),
+        'body_rewrites': len(kelee_amap_parsed['body_rewrites']),
+        'inlined_jq_files': len(kelee_amap_parsed['fetched_jq_files']),
+    }
+
+    # 8. Kelee Zhihu (知乎去广告 · 纯原生 jq 版)
+    kelee_zhihu_lpx = fetch_bytes(KELEE_ZHIHU_LPX_URL, headers=SURGE_UA).decode('utf-8-sig')
+    kelee_zhihu_parsed = parse_loon_lpx(kelee_zhihu_lpx, prefix='kelee.zhihu')
+    if len(kelee_zhihu_parsed['body_rewrites']) < 9 or len(kelee_zhihu_parsed['map_locals']) < 12:
+        raise ValueError(
+            f'Kelee Zhihu_remove_ads.lpx: unexpectedly few rules '
+            f'(jq={len(kelee_zhihu_parsed["body_rewrites"])}, map_local={len(kelee_zhihu_parsed["map_locals"])})'
+        )
+
+    outputs['modules/kelee-zhihu-adblock.sgmodule'] = render_sgmodule(
+        name='知乎去广告（可莉纯 jq 版）',
+        desc='自动同步自可莉 Zhihu_remove_ads.lpx，纯原生 jq + Map Local 无 JS 引擎开销，含 HTTPDNS/QUIC 配置剥离、直答/回答页/信息流/评论氛围调查净化，合并同路由 jq 管道',
+        sources=[KELEE_ZHIHU_LPX_URL],
+        parts=[kelee_zhihu_parsed],
+    )
+    stats['kelee_zhihu_adblock'] = {
+        'map_locals': len(kelee_zhihu_parsed['map_locals']),
+        'body_rewrites': len(kelee_zhihu_parsed['body_rewrites']),
+    }
+
+    # 9. Kelee Weibo Domestic (微博国内版去广告 · 可莉/RuCu6)
+    kelee_weibo_lpx = fetch_bytes(KELEE_WEIBO_LPX_URL, headers=SURGE_UA).decode('utf-8-sig')
+    kelee_weibo_parsed = parse_loon_lpx(kelee_weibo_lpx, prefix='kelee.weibo')
+    if len(kelee_weibo_parsed['scripts']) < 18 or len(kelee_weibo_parsed['map_locals']) < 15:
+        raise ValueError(
+            f'Kelee Weibo_remove_ads.lpx: unexpectedly few rules '
+            f'(scripts={len(kelee_weibo_parsed["scripts"])}, map_local={len(kelee_weibo_parsed["map_locals"])})'
+        )
+
+    outputs['modules/kelee-weibo-adblock.sgmodule'] = render_sgmodule(
+        name='微博国内版去广告（可莉/RuCu6 版）',
+        desc='自动同步自可莉/RuCu6 Weibo_remove_ads.lpx（明文脚本），已修复 Script-Hub 信息流/评论区脚本重名覆盖',
+        sources=[KELEE_WEIBO_LPX_URL],
+        parts=[kelee_weibo_parsed],
+    )
+    stats['kelee_weibo_adblock'] = {
+        'rules': len(kelee_weibo_parsed['rules']),
+        'map_locals': len(kelee_weibo_parsed['map_locals']),
+        'scripts': len(kelee_weibo_parsed['scripts']),
+    }
+
+    # 10. Kelee Caiyun Weather (彩云天气去广告 · 可莉/RuCu6)
+    kelee_caiyun_lpx = fetch_bytes(KELEE_CAIYUN_LPX_URL, headers=SURGE_UA).decode('utf-8-sig')
+    kelee_caiyun_parsed = parse_loon_lpx(
+        kelee_caiyun_lpx,
+        prefix='kelee.caiyun',
+        extra_hostnames=['wrapper.cyapi.cn'],
+    )
+    if len(kelee_caiyun_parsed['rules']) < 3 or len(kelee_caiyun_parsed['scripts']) < 1:
+        raise ValueError('Kelee ColorfulClouds_remove_ads.lpx: unexpectedly few rules')
+
+    outputs['modules/kelee-caiyun-adblock.sgmodule'] = render_sgmodule(
+        name='彩云天气去广告（可莉/RuCu6 版）',
+        desc='自动同步自可莉/RuCu6 ColorfulClouds_remove_ads.lpx（明文脚本 + 3 条广告域名拦截），并补齐上游遗漏的 wrapper.cyapi.cn MITM 主机名',
+        sources=[KELEE_CAIYUN_LPX_URL],
+        parts=[kelee_caiyun_parsed],
+    )
+    stats['kelee_caiyun_adblock'] = {
+        'rules': len(kelee_caiyun_parsed['rules']),
+        'map_locals': len(kelee_caiyun_parsed['map_locals']),
+        'scripts': len(kelee_caiyun_parsed['scripts']),
+    }
+
+    # 11. ddgksf Weibo International (微博国际版净化 · 墨鱼独立拆分版)
+    weibo_full_raw = fetch_bytes(DDGKSF_WEIBO_URL, headers=DEFAULT_UA).decode('utf-8-sig')
+    weibo_intl_raw = extract_ddgksf_weibo_intl(weibo_full_raw)
+    weibo_intl_parsed = parse_qx_rewrite(weibo_intl_raw, prefix='ddgksf.weibo_intl')
+    if len(weibo_intl_parsed['scripts']) < 8 or len(weibo_intl_parsed['map_locals']) < 3:
+        raise ValueError(
+            f'ddgksf WeiboAds.conf (Intl): unexpectedly few rules '
+            f'(scripts={len(weibo_intl_parsed["scripts"])}, map_local={len(weibo_intl_parsed["map_locals"])})'
+        )
+
+    outputs['modules/ddgksf-weibo-intl-adblock.sgmodule'] = render_sgmodule(
+        name='微博国际版净化（墨鱼独立拆分版）',
+        desc='自动同步自 ddgksf2013/WeiboAds.conf 微博国际版专段，与可莉微博国内版解耦，已修复同名脚本覆盖并收窄 MITM 主机名范围',
+        sources=[DDGKSF_WEIBO_URL],
+        parts=[weibo_intl_parsed],
+    )
+    stats['ddgksf_weibo_intl_adblock'] = {
+        'rules': len(weibo_intl_parsed['rules']),
+        'map_locals': len(weibo_intl_parsed['map_locals']),
+        'scripts': len(weibo_intl_parsed['scripts']),
+        'skipped_lines': len(weibo_intl_parsed['skipped_lines']),
     }
 
     return outputs, stats

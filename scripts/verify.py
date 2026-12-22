@@ -218,12 +218,14 @@ if __name__ == '__main__':
 
     # Universal checks across all generated Surge modules
     all_modules = sorted((ROOT / 'modules').glob('*.sgmodule'))
-    assert len(all_modules) >= 7, f'expected >= 7 modules, found {len(all_modules)}'
+    assert len(all_modules) >= 11, f'expected >= 11 modules, found {len(all_modules)}'
+    has_jq = shutil.which('jq') is not None
     for mod_path in all_modules:
         mod_text = mod_path.read_text(encoding='utf-8')
         assert mod_text.startswith('#!name='), f'{mod_path.name}: must start with #!name='
         in_script = False
         script_names = []
+        jq_patterns = []
         for raw_ln in mod_text.splitlines():
             ln = raw_ln.strip()
             if not ln or ln.startswith('#'):
@@ -234,9 +236,24 @@ if __name__ == '__main__':
             assert 'reject-tinygif' not in ln, f'{mod_path.name}: invalid reject-tinygif action'
             if ln.startswith('http-response-jq '):
                 assert '= "[]"' not in ln and '= "{}"' not in ln, f'{mod_path.name}: buggy stringified jq literal: {ln}'
+                parts = ln.split(' ', 2)
+                assert len(parts) == 3, f'{mod_path.name}: malformed http-response-jq line: {ln}'
+                jq_patterns.append(parts[1])
+                jq_expr = parts[2].strip()
+                if len(jq_expr) >= 2 and jq_expr[0] == "'" and jq_expr[-1] == "'":
+                    jq_expr = jq_expr[1:-1]
+                if has_jq:
+                    # Compile-check jq expression without failing on dummy-input runtime null dereference
+                    res = subprocess.run(
+                        ['jq', '-n', f'empty | ({jq_expr})'],
+                        text=True,
+                        capture_output=True,
+                    )
+                    assert res.returncode == 0, f'{mod_path.name}: jq compile error for {parts[1]}: {res.stderr.strip()}'
             if in_script and '=' in ln:
                 script_names.append(ln.split('=', 1)[0].strip())
         assert len(script_names) == len(set(script_names)), f'{mod_path.name}: duplicate [Script] names detected'
+        assert len(jq_patterns) == len(set(jq_patterns)), f'{mod_path.name}: duplicate http-response-jq URL patterns detected'
 
     # Verify standalone StartUpAds module
     startup_mod = (ROOT / 'modules/ddgksf-startup-ads.sgmodule').read_text(encoding='utf-8')
@@ -255,12 +272,34 @@ if __name__ == '__main__':
         'netease module: every EAPI script must set binary-body-mode=1'
     )
 
-    # Verify Amap module
-    amap_mod = (ROOT / 'modules/amap-adblock-keep-tabs.sgmodule').read_text(encoding='utf-8')
-    assert 'DOMAIN-SUFFIX,optimus-ads.amap.com,DIRECT' in amap_mod
-    assert 'amdc.js' in amap_mod
-    amap_scripts = [l for l in amap_mod.splitlines() if 'amap.js' in l and not l.strip().startswith('#')]
-    assert len(amap_scripts) >= 9, f'amap module: expected >= 9 amap.js scripts, got {len(amap_scripts)}'
+    # Verify Kelee Amap module (pure native jq, zero JS)
+    kelee_amap_mod = (ROOT / 'modules/kelee-amap-adblock.sgmodule').read_text(encoding='utf-8')
+    assert '[Script]' not in kelee_amap_mod, 'kelee-amap module should be pure jq/Map Local with zero JS'
+    assert '."920bestwishes"' in kelee_amap_mod, 'kelee-amap: numeric jq key 920bestwishes must be quoted'
+    assert 'trim_detail' in kelee_amap_mod, 'kelee-amap: missing inlined search_poi_detail.jq'
+    assert 'strip_group_banner' in kelee_amap_mod, 'kelee-amap: missing inlined updatable.jq'
+
+    # Verify Kelee Zhihu module (pure native jq, zero JS, HTTPDNS/QUIC strip)
+    kelee_zhihu_mod = (ROOT / 'modules/kelee-zhihu-adblock.sgmodule').read_text(encoding='utf-8')
+    assert '[Script]' not in kelee_zhihu_mod, 'kelee-zhihu module should be pure jq/Map Local with zero JS'
+    assert 'sugarQuicConfig' in kelee_zhihu_mod, 'kelee-zhihu: missing HTTPDNS/QUIC config strip'
+
+    # Verify Kelee Weibo domestic module
+    kelee_weibo_mod = (ROOT / 'modules/kelee-weibo-adblock.sgmodule').read_text(encoding='utf-8')
+    assert 'DOMAIN-SUFFIX,biz.weibo.com,REJECT' in kelee_weibo_mod
+    kelee_weibo_scripts = [l for l in kelee_weibo_mod.splitlines() if 'Weibo_remove_ads.js' in l and not l.strip().startswith('#')]
+    assert len(kelee_weibo_scripts) >= 18, f'kelee-weibo: expected >= 18 scripts, got {len(kelee_weibo_scripts)}'
+
+    # Verify Kelee Caiyun module
+    kelee_caiyun_mod = (ROOT / 'modules/kelee-caiyun-adblock.sgmodule').read_text(encoding='utf-8')
+    assert 'DOMAIN,ad.cyapi.cn,REJECT' in kelee_caiyun_mod
+    assert 'wrapper.cyapi.cn' in kelee_caiyun_mod.split('[MITM]', 1)[1], 'kelee-caiyun: wrapper.cyapi.cn missing from [MITM]'
+
+    # Verify ddgksf Weibo International split module
+    weibo_intl_mod = (ROOT / 'modules/ddgksf-weibo-intl-adblock.sgmodule').read_text(encoding='utf-8')
+    assert 'DOMAIN-SUFFIX,api.touch-moblie.com,REJECT' in weibo_intl_mod
+    assert 'weibointl.api.weibo.cn' in weibo_intl_mod
+    assert 'statuses/container_detail' not in weibo_intl_mod, 'weibo-intl module should not include domestic Weibo rules'
 
     # Verify Xiaohongshu combined module & merged JS
     xhs_mod = (ROOT / 'modules/xhs-adblock-feed-time.sgmodule').read_text(encoding='utf-8')
@@ -327,7 +366,11 @@ if (Object.keys(r3).length !== 0) throw new Error('expected empty $done({}) for 
         'ddgksf_adblock_keep_tabs',
         'ddgksf_startup_ads',
         'netease_adblock_keep_tabs',
-        'amap_adblock_keep_tabs',
         'xhs_adblock_feed_time',
+        'kelee_amap_adblock',
+        'kelee_zhihu_adblock',
+        'kelee_weibo_adblock',
+        'kelee_caiyun_adblock',
+        'ddgksf_weibo_intl_adblock',
     }, 'report.json missing modules metadata'
     print('Generated service rule and module checks passed.')
