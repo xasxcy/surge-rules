@@ -112,9 +112,9 @@
   },
   "openai_official_voice_collapsed": 853,
   "openai_official_voice_prefixes": 859,
-  "sukka": 60,
+  "sukka": 61,
   "sukka_ip": 854,
-  "sukka_rules_not_exactly_in_existing_ai": 21,
+  "sukka_rules_not_exactly_in_existing_ai": 22,
   "unsupported_metacubex_domain_regex": {
     "metacubex-claude": 0,
     "metacubex-gemini": 0,
