@@ -64,6 +64,7 @@ DOMAIN-SUFFIX,aisandbox-pa.googleapis.com
 DOMAIN-SUFFIX,robinfrontend-pa.googleapis.com
 DOMAIN,copilot.microsoft.com
 DOMAIN-SUFFIX,chorus.sh
+PROCESS-NAME,Orca.exe
 DOMAIN-SUFFIX,x.ai
 DOMAIN-SUFFIX,grok.com
 DOMAIN-SUFFIX,meta.ai
