@@ -15,7 +15,7 @@
       "rules": 20
     },
     "gemini": {
-      "metacubex_deferred": 4,
+      "metacubex_deferred": 7,
       "rules": 70
     },
     "meta-ai": {
@@ -28,7 +28,7 @@
     }
   },
   "metacubex-claude": 21,
-  "metacubex-gemini": 58,
+  "metacubex-gemini": 61,
   "metacubex-meta-ai": 8,
   "metacubex-openai": 29,
   "modules": {
