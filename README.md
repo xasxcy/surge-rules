@@ -34,6 +34,15 @@ Upstream lists and their licenses remain the responsibility of their respective 
 - **AGPL-3.0 + GPL-3.0 / GPL-2.0-or-later combination**: This repository's root `LICENSE` is AGPL-3.0 (compatible with Sukka's AGPL-3.0 rules). Under GPL-3.0 Section 13, GPL-3.0-licensed material (such as MetaCubeX `curated/LICENSE-MetaCubeX`) may be combined with AGPL-3.0-licensed work, with the combined result governed by AGPL-3.0 while preserving the original GPL-3.0 notice (`curated/LICENSE-MetaCubeX`) and Blackmatrix7's GPL-2.0-or-later notice (`vendor/blackmatrix7/LICENSE`).
 - **Owner decision (2026-12-18) — unlicensed third-party mirrors in a public repository**: `rules/dler.list` (Dler Rules), `rules/extra.list` / `rules/extra-no-process.list` (Nexitally ProxyRules), and `vendor/blackmatrix7/scripts/zhihu.js` (independent Zhihu Gist) have no identified open-source license in their upstream repositories. The owner reviewed this personal-use redistribution risk on 2026-12-18 and explicitly decided to accept the low risk and maintain current public hosting with upstream attribution so Surge can continue fetching raw URLs without authentication.
 
+## Shadowrocket-compatible rule mirrors (`shadowrocket/rules/`)
+
+`scripts/update_shadowrocket.py` generates Shadowrocket-compatible mirrors under `shadowrocket/rules/` for upstream lists that contain Surge-only rule types (`DOMAIN-WILDCARD`, `PROCESS-NAME`, `URL-REGEX`, `AND`):
+
+- `shadowrocket/rules/sukka-*.list` — filtered mirrors of Sukka `non_ip/` lists (`reject`, `reject-no-drop`, `reject-drop`, `domestic`, `apple_services`, `sogouinput`, `ai`), under Sukka's AGPL-3.0 license.
+- `shadowrocket/rules/google.list` — `PROCESS-NAME`-free mirror of `vendor/blackmatrix7/rules/Google.list` (GPL-2.0-or-later).
+
+These files keep only rule types natively supported by Shadowrocket (`DOMAIN`, `DOMAIN-SUFFIX`, `DOMAIN-KEYWORD`, `IP-CIDR`, `IP-CIDR6`, `IP-ASN`, `USER-AGENT`) and are refreshed alongside `rules/` and `modules/` by the daily GitHub Actions workflow.
+
 ## Blackmatrix7 archived snapshot
 
 `vendor/blackmatrix7/` contains the exact files used by the owner's Mac and mobile profiles (including `DouYin.list` for iOS/iPadOS), captured before the upstream repository disappears. The archived rule files and blank data come from [blackmatrix7/ios_rule_script](https://github.com/blackmatrix7/ios_rule_script), under the license included in that directory. The separate Zhihu gist is attributed to its author and its license should be checked independently. These archived snapshots are intentionally not automatically overwritten, so an upstream failure cannot delete them.
