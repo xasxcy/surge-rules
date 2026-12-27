@@ -392,4 +392,33 @@ if (Object.keys(r3).length !== 0) throw new Error('expected empty $done({}) for 
         'kelee_caiyun_adblock',
         'ddgksf_weibo_intl_adblock',
     }, 'report.json missing modules metadata'
-    print('Generated service rule and module checks passed.')
+
+    sr_allowed = {'DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'IP-CIDR', 'IP-CIDR6', 'IP-ASN', 'USER-AGENT'}
+    sr_expected = {
+        'sukka-reject-nonip': 200,
+        'sukka-reject-no-drop': 20,
+        'sukka-reject-drop': 15,
+        'sukka-domestic': 500,
+        'sukka-apple-services': 10,
+        'sukka-sogouinput': 5,
+        'sukka-ai-nonip': 30,
+        'google': 500,
+    }
+    assert 'shadowrocket' in report and set(report['shadowrocket'].keys()) >= set(sr_expected.keys()), (
+        'report.json missing shadowrocket metadata'
+    )
+    for sr_name, sr_min in sr_expected.items():
+        sr_path = ROOT / 'shadowrocket' / 'rules' / f'{sr_name}.list'
+        assert sr_path.exists(), f'missing shadowrocket rule file: {sr_path}'
+        sr_lines = [
+            line.strip()
+            for line in sr_path.read_text(encoding='utf-8').splitlines()
+            if line.strip() and not line.strip().startswith('#')
+        ]
+        assert len(sr_lines) >= sr_min, f'{sr_name}: too few rules ({len(sr_lines)} < {sr_min})'
+        assert len(sr_lines) == len(set(sr_lines)), f'{sr_name}: duplicate rules'
+        for sr_line in sr_lines:
+            sr_typ = sr_line.split(',', 1)[0]
+            assert sr_typ in sr_allowed, f'{sr_name}: unsupported Shadowrocket rule type {sr_typ!r} in {sr_line}'
+            assert ' //' not in sr_line, f'{sr_name}: inline // comment not allowed in {sr_line}'
+    print('Generated service rule, module, and Shadowrocket checks passed.')

@@ -112,6 +112,58 @@
   },
   "openai_official_voice_collapsed": 853,
   "openai_official_voice_prefixes": 859,
+  "shadowrocket": {
+    "google": {
+      "rules": 698,
+      "skipped": {
+        "PROCESS-NAME": 5
+      }
+    },
+    "sukka-ai-nonip": {
+      "rules": 60,
+      "skipped": {
+        "URL-REGEX": 1
+      }
+    },
+    "sukka-apple-services": {
+      "rules": 17,
+      "skipped": {
+        "PROCESS-NAME": 8
+      }
+    },
+    "sukka-domestic": {
+      "rules": 927,
+      "skipped": {
+        "DOMAIN-WILDCARD": 1
+      }
+    },
+    "sukka-reject-drop": {
+      "rules": 30,
+      "skipped": {
+        "DOMAIN-WILDCARD": 1
+      }
+    },
+    "sukka-reject-no-drop": {
+      "rules": 43,
+      "skipped": {
+        "AND": 1,
+        "DOMAIN-WILDCARD": 7
+      }
+    },
+    "sukka-reject-nonip": {
+      "rules": 359,
+      "skipped": {
+        "DOMAIN-WILDCARD": 15,
+        "URL-REGEX": 3
+      }
+    },
+    "sukka-sogouinput": {
+      "rules": 11,
+      "skipped": {
+        "PROCESS-NAME": 3
+      }
+    }
+  },
   "sukka": 61,
   "sukka_ip": 854,
   "sukka_rules_not_exactly_in_existing_ai": 22,
