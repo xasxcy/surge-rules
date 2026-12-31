@@ -15,7 +15,7 @@
       "rules": 20
     },
     "gemini": {
-      "metacubex_deferred": 9,
+      "metacubex_deferred": 10,
       "rules": 70
     },
     "meta-ai": {
@@ -28,7 +28,7 @@
     }
   },
   "metacubex-claude": 21,
-  "metacubex-gemini": 63,
+  "metacubex-gemini": 64,
   "metacubex-meta-ai": 8,
   "metacubex-openai": 29,
   "modules": {
@@ -132,7 +132,7 @@
       }
     },
     "sukka-domestic": {
-      "rules": 927,
+      "rules": 932,
       "skipped": {
         "DOMAIN-WILDCARD": 1
       }
