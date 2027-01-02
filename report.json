@@ -126,7 +126,7 @@
       }
     },
     "sukka-apple-services": {
-      "rules": 17,
+      "rules": 21,
       "skipped": {
         "PROCESS-NAME": 8
       }
